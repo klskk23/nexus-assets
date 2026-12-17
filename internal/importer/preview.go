@@ -207,7 +207,7 @@ func (s *Service) prepareRow(ctx context.Context, snapshot *schema.SchemaSnapsho
 	if name := row.byKey[ColModel]; name != "" {
 		id, err := look.resolveModel(name, row.byKey[ColVendor])
 		if err != nil {
-			res.Fields[ColModel] = err.Error()
+			res.Fields[ColModel] = i18n.Text(err, lang)
 		} else if id != "" {
 			in.ModelID = &id
 		}
