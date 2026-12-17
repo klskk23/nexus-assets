@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,5 +77,31 @@ func TestLoginTakesAsLongForAnUnknownAddress(t *testing.T) {
 	known, unknown := timed("admin@example.com"), timed("nobody@example.com")
 	if unknown < known/2 {
 		t.Errorf("unknown address answered in %v, a known one in %v", unknown, known)
+	}
+}
+
+// The source is not whatever the client says it is. gin trusted every proxy,
+// so a client connecting directly could name a new X-Forwarded-For on each
+// attempt and never fill a source window. Forwarding headers are believed
+// only from loopback and private addresses, where a reverse proxy sits.
+func TestLoginSourceCannotBeSpoofedFromOutside(t *testing.T) {
+	h := newHarness(t)
+	n := 0
+	attempt := func(forwardedFor string) int {
+		n++ // a new address each time, so only the source can fill up
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login",
+			strings.NewReader(`{"email":"nobody`+strconv.Itoa(n)+`@example.com","password":"guess"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", forwardedFor)
+		req.RemoteAddr = "203.0.113.9:40000"
+		rec := httptest.NewRecorder()
+		h.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 50; i++ {
+		attempt("10.0.0." + strconv.Itoa(i))
+	}
+	if code := attempt("10.0.1.1"); code != http.StatusTooManyRequests {
+		t.Errorf("a direct client inventing forwarding headers should still fill its window, got %d", code)
 	}
 }
