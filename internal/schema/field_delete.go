@@ -113,14 +113,6 @@ func planFieldDelete(ctx context.Context, q store.Querier, id string) (fieldDele
 		return plan, nil
 	}
 
-	sameKey := false
-	for _, other := range snapshot.fields {
-		if other.ID != id && other.Key == f.Key {
-			sameKey, plan.other = true, other
-			break
-		}
-	}
-
 	rows, err := q.QueryContext(ctx, `
 		SELECT a.id, a.category_id, coalesce(a.model_id, ''), a.attrs, a.version, coalesce(c.display_key, '')
 		  FROM assets a JOIN categories c ON c.id = a.category_id
@@ -148,13 +140,15 @@ func planFieldDelete(ctx context.Context, q store.Querier, id string) (fieldDele
 			return plan, err
 		}
 		name := model.AssetDisplayName(assetID, attrs, displayKey)
+		latent, isLatent := snapshot.latentOwner(f, categoryID, modelID)
 		switch {
 		case owner == id:
 			plan.liveTotal++
 			if len(plan.live) < blockerLimit {
 				plan.live = append(plan.live, Blocker{AssetID: assetID, Name: name})
 			}
-		case sameKey:
+		case isLatent:
+			plan.other = latent
 			plan.ambiguousTotal++
 			if len(plan.ambiguous) < blockerLimit {
 				plan.ambiguous = append(plan.ambiguous, Blocker{AssetID: assetID, Name: name})
@@ -164,6 +158,38 @@ func planFieldDelete(ctx context.Context, q store.Querier, id string) (fieldDele
 		}
 	}
 	return plan, rows.Err()
+}
+
+// latentOwner finds another definition with the same key that is bound where
+// this device sits without applying to it: on its category or an ancestor
+// (not selected down to it), on its model, or on its model's vendor. Such a
+// definition is one selection or binding away from reading the archived
+// value as its own -- the hazard 031 names -- so whose value it is cannot be
+// told, and it is not removed.
+//
+// A same-key definition anywhere else -- a sibling category, another model --
+// can never reach this device, so it does not make the value ambiguous.
+// Sibling categories reusing a key like "rack" are ordinary, and treating them
+// as ambiguous would leave most retired fields undeletable after all.
+func (s *SchemaSnapshot) latentOwner(f model.FieldDefinition, categoryID, modelID string) (model.FieldDefinition, bool) {
+	other := func(g model.FieldDefinition) bool { return g.ID != f.ID && g.Key == f.Key }
+	if cat, ok := s.categories[categoryID]; ok {
+		for _, id := range AncestorIDs(cat.Path) {
+			for _, b := range s.bindings[id] {
+				if other(b.Field) {
+					return b.Field, true
+				}
+			}
+		}
+	}
+	if m, ok := s.models[modelID]; ok {
+		for _, b := range append(append([]ModelBinding(nil), s.modelBindings[m.ID]...), s.vendorBindings[m.VendorID]...) {
+			if other(b.Field) {
+				return b.Field, true
+			}
+		}
+	}
+	return model.FieldDefinition{}, false
 }
 
 // keyOwner is the id of the definition that applies to a device under this

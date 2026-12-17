@@ -111,9 +111,41 @@ func TestDeleteFieldTokenGoesStaleWhenADeviceChanges(t *testing.T) {
 	}
 }
 
-// Two definitions share the key, so an archived value under it cannot be
-// attributed to either. Guessing would delete the other field's data.
-func TestDeleteFieldRefusesArchivedValuesOfUncertainOwner(t *testing.T) {
+// Another definition of the same key bound where the device sits -- here on
+// its parent, not selected down to it -- is one selection away from reading
+// the archived value as its own. Whose value it is cannot be told, so it
+// stays and the delete is refused. Guessing would delete the other field's
+// data, or hand it a value it never wrote.
+func TestDeleteFieldRefusesArchivedValuesALatentFieldCouldClaim(t *testing.T) {
+	s, ctx := newStore(t)
+	root, child := tree(t, s, ctx)
+	mine, err := s.CreateField(ctx, CreateFieldInput{Key: "loc", Label: "Mine", Type: model.FieldText})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateField(ctx, CreateFieldInput{Key: "loc", Label: "Parents", Type: model.FieldText,
+		CategoryIDs: []string{root.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	seedAsset(t, s, ctx, child.ID, "orphan", `{"loc":"A-01"}`)
+
+	_, res, err := s.PreviewFieldDelete(ctx, mine.ID)
+	if !errors.Is(err, ErrFieldArchivedAmbiguous) || res.Total != 1 || res.Blockers[0].AssetID != "orphan" {
+		t.Fatalf("want the orphan reported as ambiguous, got %+v %v", res, err)
+	}
+	if _, err := s.DeleteFieldConfirmed(ctx, mine.ID, ""); !errors.Is(err, ErrFieldArchivedAmbiguous) {
+		t.Fatalf("delete: want ErrFieldArchivedAmbiguous, got %v", err)
+	}
+	if v, _ := attrOf(t, s, ctx, "orphan", "loc"); v != "A-01" {
+		t.Errorf("the value must stay, got %v", v)
+	}
+}
+
+// A same-key field on a sibling category can never reach the device, so it
+// does not make the value ambiguous -- reusing a key like "rack" across
+// categories is ordinary, and refusing here would leave most retired fields
+// undeletable after all. The sibling's own values are untouched.
+func TestDeleteFieldPurgesDespiteASameKeyFieldElsewhere(t *testing.T) {
 	s, ctx := newStore(t)
 	root, _ := tree(t, s, ctx)
 	other, err := s.CreateCategory(ctx, CreateCategoryInput{Code: "SW", Name: "交换机"})
@@ -129,20 +161,20 @@ func TestDeleteFieldRefusesArchivedValuesOfUncertainOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedAsset(t, s, ctx, root.ID, "orphan", `{"loc":"A-01"}`)
-	// Live under the other definition: its own, skipped either way.
 	seedAsset(t, s, ctx, other.ID, "theirs", `{"loc":"B-02"}`)
 
-	_, res, err := s.PreviewFieldDelete(ctx, mine.ID)
-	if !errors.Is(err, ErrFieldArchivedAmbiguous) || res.Total != 1 || res.Blockers[0].AssetID != "orphan" {
-		t.Fatalf("want the orphan reported as ambiguous, got %+v %v", res, err)
+	preview, _, err := s.PreviewFieldDelete(ctx, mine.ID)
+	if err != nil || preview.Archived != 1 {
+		t.Fatalf("preview: %+v %v", preview, err)
 	}
-	if _, err := s.DeleteFieldConfirmed(ctx, mine.ID, ""); !errors.Is(err, ErrFieldArchivedAmbiguous) {
-		t.Fatalf("delete: want ErrFieldArchivedAmbiguous, got %v", err)
+	if _, err := s.DeleteFieldConfirmed(ctx, mine.ID, preview.ConfirmationToken); err != nil {
+		t.Fatal(err)
 	}
-	for id, want := range map[string]string{"orphan": "A-01", "theirs": "B-02"} {
-		if v, _ := attrOf(t, s, ctx, id, "loc"); v != want {
-			t.Errorf("%s: %v, want %s kept", id, v, want)
-		}
+	if v, _ := attrOf(t, s, ctx, "orphan", "loc"); v != nil {
+		t.Errorf("the orphan's archived value should be gone, got %v", v)
+	}
+	if v, _ := attrOf(t, s, ctx, "theirs", "loc"); v != "B-02" {
+		t.Errorf("the sibling field's value must stay, got %v", v)
 	}
 }
 
