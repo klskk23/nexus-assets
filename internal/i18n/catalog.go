@@ -119,6 +119,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyUserStillOwns:    "该账号仍是 %d 台设备的负责人，请先改派再停用",
 		KeyUserNameRequired: "姓名不能为空",
 		KeyPasswordTooShort: "密码至少 8 位",
+		KeyEmailTaken:       "这个邮箱已经有账号了",
 		KeyPasswordNotLocal: "该账号用单点登录，没有可重置的密码",
 
 		KeyInheritanceSelectionShape:   "继承选择必须是字段 ID 数组，不能是 null；不选择字段时请传 []。",
@@ -201,6 +202,8 @@ var catalogs = map[Lang]map[string]string{
 		KeyRoleLastAdmin:   "系统里必须至少有一个启用的管理员",
 		KeyRoleSelfDemote:  "不能修改自己的角色，请让另一位管理员来改",
 		KeyForbidden:       "你没有「%s」权限，请联系管理员",
+		KeyAdminOnly:       "只有管理员能对管理员账号做这件事",
+		KeyOwnRole:         "不能修改自己所在的角色，请让管理员来改",
 
 		KeyPermAssetCreate:    "录入设备",
 		KeyPermAssetUpdate:    "修改设备",
@@ -354,6 +357,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyUserStillOwns:    "This account is still responsible for %d device(s). Reassign them before disabling it.",
 		KeyUserNameRequired: "A name is required.",
 		KeyPasswordTooShort: "A password must be at least 8 characters.",
+		KeyEmailTaken:       "There is already an account with this email address.",
 		KeyPasswordNotLocal: "This account signs in through SSO and has no password to reset.",
 
 		KeyInheritanceSelectionShape:   "Inherited fields must be an array of field IDs, not null. Use [] to select no fields.",
@@ -436,6 +440,8 @@ var catalogs = map[Lang]map[string]string{
 		KeyRoleLastAdmin:   "There has to be at least one enabled administrator",
 		KeyRoleSelfDemote:  "You cannot change your own role; ask another administrator",
 		KeyForbidden:       "You do not have the %q permission. Ask an administrator",
+		KeyAdminOnly:       "Only an administrator can do this to an administrator account.",
+		KeyOwnRole:         "You cannot change the role you are on. Ask an administrator.",
 
 		KeyPermAssetCreate:    "Record devices",
 		KeyPermAssetUpdate:    "Edit devices",

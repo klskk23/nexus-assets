@@ -131,6 +131,7 @@ const (
 	KeyUserStillOwns    = "user.still_owns_assets"
 	KeyUserNameRequired = "user.name_required"
 	KeyPasswordTooShort = "user.password_too_short"
+	KeyEmailTaken       = "user.email_taken"
 	KeyPasswordNotLocal = "user.password_not_local"
 
 	// Categories, fields, bindings.
@@ -218,6 +219,8 @@ const (
 	KeyRoleLastAdmin   = "role.last_admin"
 	KeyRoleSelfDemote  = "role.self_demote"
 	KeyForbidden       = "err.forbidden"
+	KeyAdminOnly       = "err.admin_only"
+	KeyOwnRole         = "err.own_role"
 
 	// The switch names, as the interface says them. A refusal reads
 	// "你没有「管理类别与字段」权限", not "schema.manage".
