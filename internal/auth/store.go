@@ -173,6 +173,15 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (model.User, error) 
 	now := time.Now().UTC()
 	u.CreatedAt, u.UpdatedAt = now, now
 	err := s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		// Asked inside the transaction that inserts, so the answer holds; the
+		// UNIQUE index would refuse too, but as a raw constraint failure.
+		var taken int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE email = ?`, u.Email).Scan(&taken); err != nil {
+			return err
+		}
+		if taken > 0 {
+			return i18n.Wrap(ErrValidation, i18n.KeyEmailTaken)
+		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO users (id, email, name, auth_type, password_hash, oidc_subject,
 			                    status, role, role_id, token_version, created_at, updated_at)
@@ -184,6 +193,9 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (model.User, error) 
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, ErrValidation) {
+			return u, err
+		}
 		return u, fmt.Errorf("create user: %w", err)
 	}
 	return u, nil
@@ -276,7 +288,7 @@ func (s *Store) Rename(ctx context.Context, id, name string) error {
 func (s *Store) ResetPassword(ctx context.Context, id, password string) error {
 	hash, err := HashPassword(password)
 	if err != nil {
-		return i18n.Wrap(ErrValidation, i18n.KeyPasswordTooShort)
+		return err
 	}
 	return s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var authType string

@@ -4,12 +4,17 @@ import (
 	"fmt"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/klskk23/nexus-assets/internal/i18n"
 )
 
 // HashPassword prepares a local account password for storage.
+//
+// Too short is the person's mistake and says so; it used to be a plain error,
+// which reached the screen as "server error".
 func HashPassword(plain string) (string, error) {
 	if len(plain) < 8 {
-		return "", fmt.Errorf("password must be at least 8 characters")
+		return "", i18n.Wrap(ErrValidation, i18n.KeyPasswordTooShort)
 	}
 	b, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
 	if err != nil {
