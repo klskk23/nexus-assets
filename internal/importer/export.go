@@ -79,7 +79,7 @@ func (s *Service) Export(ctx context.Context, lang i18n.Lang, f asset.ListFilter
 	var buf bytes.Buffer
 	buf.WriteString(bom)
 	w := csv.NewWriter(&buf)
-	if err := w.Write(header); err != nil {
+	if err := w.Write(defuseAll(header)); err != nil {
 		return nil, fmt.Errorf("write header: %w", err)
 	}
 
@@ -100,7 +100,7 @@ func (s *Service) Export(ctx context.Context, lang i18n.Lang, f asset.ListFilter
 			return nil, err
 		}
 		rec = append(rec, values...)
-		if err := w.Write(rec); err != nil {
+		if err := w.Write(defuseAll(rec)); err != nil {
 			return nil, err
 		}
 	}

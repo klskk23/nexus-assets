@@ -103,7 +103,7 @@ func (s *Service) Template(ctx context.Context, lang i18n.Lang, categoryID strin
 	// A BOM so Excel opens the file as UTF-8 rather than mangling the Chinese.
 	buf.WriteString(bom)
 	w := csv.NewWriter(&buf)
-	if err := w.Write(labels); err != nil {
+	if err := w.Write(defuseAll(labels)); err != nil {
 		return nil, fmt.Errorf("write label row: %w", err)
 	}
 	if err := w.Write(keys); err != nil {

@@ -78,7 +78,7 @@ func parse(r io.Reader) ([]parsedRow, error) {
 			if k == "" || j >= len(rec) {
 				continue
 			}
-			byKey[k] = strings.TrimSpace(rec[j])
+			byKey[k] = undefuse(strings.TrimSpace(rec[j]))
 		}
 		out = append(out, parsedRow{line: i + 3, byKey: byKey})
 	}
