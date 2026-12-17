@@ -24,6 +24,13 @@ type loginResponse struct {
 }
 
 func (s *Server) login(c *gin.Context) {
+	// Declared JSON or nothing (decision 239). ShouldBindJSON reads the body
+	// whatever the header says, so a cross-site text/plain form -- which needs
+	// no CORS preflight -- could sign a victim's browser into another account.
+	if c.ContentType() != "application/json" {
+		FailMsg(c, http.StatusUnsupportedMediaType, CodeValidationFailed, i18n.KeyBadRequest)
+		return
+	}
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)

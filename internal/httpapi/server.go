@@ -59,6 +59,26 @@ func NewServer(cfg *config.Config, db *store.Store, issuer *auth.Issuer, users *
 		printer: printing.New(cfg.PrinterURL), webFS: webFS, logins: auth.NewLoginLimiter()}
 }
 
+// contentSecurityPolicy allows nothing from anywhere but this origin.
+// Styles are the exception that is not one: Radix positions popovers with
+// inline style attributes, so 'unsafe-inline' is needed for style only.
+// Images and fonts may be data: URIs (the bundle inlines small ones).
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; " +
+	"frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+// securityHeaders goes on every response (decision 239). The access token is
+// in localStorage, so a script injected anywhere is the whole account; these
+// are the cheapest walls in front of that.
+func securityHeaders(c *gin.Context) {
+	h := c.Writer.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	c.Next()
+}
+
 // trustedProxies are the addresses whose X-Forwarded-For is believed.
 var trustedProxies = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}
 
@@ -73,6 +93,7 @@ func (s *Server) Router() *gin.Engine {
 	if err := r.SetTrustedProxies(trustedProxies); err != nil {
 		panic(fmt.Sprintf("trusted proxies: %v", err))
 	}
+	r.Use(securityHeaders)
 
 	api := r.Group("/api")
 	// Read by a container runtime and a reverse proxy, neither of which holds

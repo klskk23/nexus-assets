@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -77,6 +78,20 @@ func (s *Server) importCommit(c *gin.Context) {
 
 // readUpload pulls the category and the file off a multipart request.
 func (s *Server) readUpload(c *gin.Context) (string, *strings.Reader, bool) {
+	// Bounded before anything parses it (decision 239): the size check below
+	// used to run after gin had read the whole multipart body -- into memory,
+	// then onto a disk the scratch image does not have. The slack is for the
+	// form's other parts and boundaries.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadBytes+64<<10)
+	if err := c.Request.ParseMultipartForm(maxUploadBytes); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			FailMsg(c, http.StatusRequestEntityTooLarge, CodeValidationFailed, i18n.KeyUploadTooLarge)
+			return "", nil, false
+		}
+		FailField(c, http.StatusBadRequest, "file", i18n.KeyImportNeedFile)
+		return "", nil, false
+	}
 	categoryID := c.PostForm("category_id")
 	if categoryID == "" {
 		FailField(c, http.StatusBadRequest, "category_id", i18n.KeyImportNeedCat)
@@ -101,8 +116,9 @@ func (s *Server) readUpload(c *gin.Context) (string, *strings.Reader, bool) {
 	// The upload is read, never written to.
 	defer func() { _ = f.Close() }()
 
+	// ReadFull: one Read may return less than was asked for.
 	buf := make([]byte, header.Size)
-	if _, err := f.Read(buf); err != nil && header.Size > 0 {
+	if _, err := io.ReadFull(f, buf); err != nil {
 		FailErr(c, err)
 		return "", nil, false
 	}
