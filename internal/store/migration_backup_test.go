@@ -71,7 +71,7 @@ func TestSelectiveInheritanceWALBackupUpgradeAndRestore(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("upgrade working copy to 024: %v", err)
 	}
-	assertMigrationBackupVersion(t, ctx, s, 24)
+	assertMigrationBackupVersion(t, ctx, s, latestMigration)
 	var selections int
 	if err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM category_field_selections`).Scan(&selections); err != nil {
 		t.Fatal(err)
@@ -86,6 +86,8 @@ func TestSelectiveInheritanceWALBackupUpgradeAndRestore(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Later migrations step back first, so the Down under test is 024's own.
+	stepDownTo024(t, ctx, s)
 	after := migrationBackupContents(t, ctx, s)
 	preservedPath := filepath.Join(dir, "preserved-024.db")
 	vacuumMigrationBackup(t, ctx, s, preservedPath)

@@ -570,11 +570,13 @@ func reindexField(ctx context.Context, tx *sql.Tx, f model.FieldDefinition) erro
 	// skips blanks: an empty string in the index is matched by every search.
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO asset_search_values (asset_id, field_key, value)
-		SELECT id, ?, trim(json_extract(attrs, '$.' || ?))
+		SELECT id, ?, trim(CASE json_type(attrs, '$.' || ?)
+		                   WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
+		                   ELSE json_extract(attrs, '$.' || ?) END)
 		  FROM assets
 		 WHERE json_extract(attrs, '$.' || ?) IS NOT NULL
 		   AND trim(json_extract(attrs, '$.' || ?)) <> '' AND `+predicate,
-		append([]any{f.Key, f.Key, f.Key, f.Key}, args...)...)
+		append([]any{f.Key, f.Key, f.Key, f.Key, f.Key}, args...)...)
 	if err != nil {
 		return fmt.Errorf("reindex %q: %w", f.Key, err)
 	}

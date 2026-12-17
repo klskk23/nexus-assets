@@ -33,8 +33,8 @@ func TestNumbersRenderAsEntered(t *testing.T) {
 	}
 	if _, err := f.assets.Save(f.ctx, asset.SaveInput{
 		CategoryID: f.catID, Status: model.StatusInStock, OwnerID: f.userID,
-		Holder: model.Holder{Type: model.HolderTypeEntity, ID: f.locID},
-		Attrs:  map[string]any{"mac": "00:11:22:33:44:55", "ports": "100", "po": "4500012340"},
+		Holder:  model.Holder{Type: model.HolderTypeEntity, ID: f.locID},
+		Attrs:   map[string]any{"mac": "00:11:22:33:44:55", "ports": "100", "po": "4500012340"},
 		ActorID: f.userID,
 	}); err != nil {
 		t.Fatal(err)

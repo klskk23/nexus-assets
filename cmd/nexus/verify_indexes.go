@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/klskk23/nexus-assets/internal/asset"
+	"github.com/klskk23/nexus-assets/internal/model"
 	"github.com/klskk23/nexus-assets/internal/schema"
 	"github.com/klskk23/nexus-assets/internal/store"
 )
@@ -32,7 +33,7 @@ func expectedIndexes(sch *schema.SchemaSnapshot, snaps map[string]snapshot) (map
 			if raw == nil {
 				continue
 			}
-			value := strings.TrimSpace(fmt.Sprint(raw))
+			value := strings.TrimSpace(model.ValueText(raw))
 			if value == "" {
 				continue
 			}

@@ -104,6 +104,7 @@ func TestSelectiveInheritanceMigrationBackfillsLegacyEffectiveFields(t *testing.
 
 	// The guard refuses rollback once the upgrade has materialised decisions or
 	// suppressed history, and must leave both the schema and data untouched.
+	stepDownTo024(t, ctx, s)
 	if err := s.MigrateDown(ctx); err == nil {
 		t.Fatal("MigrateDown 024 should reject populated selective-inheritance data")
 	}
@@ -241,7 +242,7 @@ func TestSelectiveInheritanceMigrationWithoutAncestorFields(t *testing.T) {
 			if err := s.Migrate(ctx); err != nil {
 				t.Fatalf("upgrade sparse 023 tree: %v", err)
 			}
-			assertMigrationBackupVersion(t, ctx, s, 24)
+			assertMigrationBackupVersion(t, ctx, s, latestMigration)
 			if rows := migrationBackupRows(t, ctx, s, `SELECT category_id, field_id FROM category_field_selections`); len(rows) != 0 {
 				t.Fatalf("tree with no ancestor bindings gained selections: %v", rows)
 			}

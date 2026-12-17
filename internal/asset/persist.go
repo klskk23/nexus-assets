@@ -93,7 +93,7 @@ func uniqueValues(fields []model.BoundField, attrs map[string]any, categoryID st
 		if !ok || v == nil {
 			continue
 		}
-		s := strings.TrimSpace(fmt.Sprintf("%v", v))
+		s := strings.TrimSpace(model.ValueText(v))
 		if s == "" {
 			continue
 		}
@@ -290,7 +290,7 @@ func searchValues(fields []model.BoundField, attrs map[string]any) map[string]st
 		if !ok || v == nil {
 			continue
 		}
-		s := strings.TrimSpace(fmt.Sprintf("%v", v))
+		s := strings.TrimSpace(model.ValueText(v))
 		if s == "" {
 			continue
 		}

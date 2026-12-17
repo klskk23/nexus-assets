@@ -81,7 +81,7 @@ func TestSelectiveInheritanceMigrationRollsBackOnVersionWriteFailure(t *testing.
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("retry migration after removing fault: %v", err)
 	}
-	assertMigrationBackupVersion(t, ctx, s, 24)
+	assertMigrationBackupVersion(t, ctx, s, latestMigration)
 	var selections, index, suppressed int
 	if err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM category_field_selections`).Scan(&selections); err != nil {
 		t.Fatal(err)

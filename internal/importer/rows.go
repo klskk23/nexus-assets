@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/klskk23/nexus-assets/internal/asset"
@@ -157,10 +156,9 @@ func renderValue(v any, t model.FieldType, lang i18n.Lang) string {
 			return i18n.M(i18n.KeyYes).In(lang)
 		}
 		return i18n.M(i18n.KeyNo).In(lang)
-	case model.FieldNumber:
-		if f, ok := v.(float64); ok {
-			return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(f, 'f', -1, 64), "0"), ".")
-		}
 	}
-	return fmt.Sprintf("%v", v)
+	// Not a hand-rolled trim: FormatFloat's shortest form has no trailing
+	// fractional zeros to remove, so trimming "0" ate the integer's own digits
+	// and 100 printed as 1 (decision 243).
+	return model.ValueText(v)
 }

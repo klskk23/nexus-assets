@@ -50,7 +50,7 @@ func TestSelectiveInheritanceMigrationPreservesArchivedUniqueHistory(t *testing.
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("upgrade history fixture to 024: %v", err)
 	}
-	assertMigrationBackupVersion(t, ctx, s, 24)
+	assertMigrationBackupVersion(t, ctx, s, latestMigration)
 	if after := migrationBackupRows(t, ctx, s, legacyColumns); !reflect.DeepEqual(after, before) {
 		t.Fatalf("024 changed legacy unique columns: got %v, want %v", after, before)
 	}
@@ -105,6 +105,7 @@ func TestSelectiveInheritanceMigrationDownRejectsSuppressedHistoryWithoutSelecti
 	if rows := migrationBackupRows(t, ctx, s, `SELECT value, search_suppressed FROM asset_unique_values`); !reflect.DeepEqual(rows, []string{`["OLD-023",1]`}) {
 		t.Fatalf("suppressed history fixture = %v", rows)
 	}
+	stepDownTo024(t, ctx, s)
 	before := migrationBackupContents(t, ctx, s)
 	if err := s.MigrateDown(ctx); err == nil || !strings.Contains(err.Error(), "migration 024 down is unsafe") {
 		t.Fatalf("Down with only suppressed history = %v, want explicit refusal", err)

@@ -123,7 +123,7 @@ func exportValues(snapshot *schema.SchemaSnapshot, fields []model.BoundField, a 
 			return nil, err
 		}
 		if v := a.Attrs[fd.Key]; v != nil && applies {
-			values[i] = fmt.Sprintf("%v", v)
+			values[i] = model.ValueText(v)
 		}
 	}
 	return values, nil
