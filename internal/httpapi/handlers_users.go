@@ -176,15 +176,10 @@ func (s *Server) resetPassword(c *gin.Context) {
 		return
 	}
 
+	// Sessions and API keys go in the same transaction as the new password.
 	if err := s.users.ResetPassword(ctx, id, req.Password); err != nil {
 		FailErr(c, err)
 		return
-	}
-	if s.sessions != nil {
-		if err := s.sessions.RevokeUser(ctx, id); err != nil {
-			FailErr(c, err)
-			return
-		}
 	}
 
 	out, err := s.users.Get(ctx, id)

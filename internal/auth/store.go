@@ -283,8 +283,12 @@ func (s *Store) Rename(ctx context.Context, id, name string) error {
 // a hash -- the access token in somebody's hands keeps working until it
 // expires, and the refresh token keeps working indefinitely. An administrator
 // reaches for this because an account is in the wrong hands, which is exactly
-// when a fifteen-minute window is the wrong thing to leave open. The refresh
-// tokens are revoked by the caller, which has the sessions store.
+// when a fifteen-minute window is the wrong thing to leave open.
+//
+// Every other way in goes in the same transaction (decision 235): the refresh
+// tokens, and the API keys -- which the middleware never compares against the
+// token version, and which anybody holding a session can mint without a
+// switch and without an expiry.
 func (s *Store) ResetPassword(ctx context.Context, id, password string) error {
 	hash, err := HashPassword(password)
 	if err != nil {
@@ -303,11 +307,21 @@ func (s *Store) ResetPassword(ctx context.Context, id, password string) error {
 		if authType != string(model.AuthLocal) {
 			return i18n.Wrap(ErrValidation, i18n.KeyPasswordNotLocal)
 		}
-		_, err := tx.ExecContext(ctx,
-			`UPDATE users SET password_hash = ?, token_version = token_version + 1,
-			                  updated_at = ? WHERE id = ?`,
-			hash, store.FormatTime(time.Now().UTC()), id)
-		return err
+		now := store.FormatTime(time.Now().UTC())
+		for _, stmt := range []struct {
+			q    string
+			args []any
+		}{
+			{`UPDATE users SET password_hash = ?, token_version = token_version + 1,
+			                  updated_at = ? WHERE id = ?`, []any{hash, now, id}},
+			{`UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, []any{now, id}},
+			{`UPDATE api_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, []any{now, id}},
+		} {
+			if _, err := tx.ExecContext(ctx, stmt.q, stmt.args...); err != nil {
+				return fmt.Errorf("reset password: %w", err)
+			}
+		}
+		return nil
 	})
 }
 
