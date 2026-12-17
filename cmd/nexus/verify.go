@@ -39,6 +39,7 @@ func verifyDatabase(ctx context.Context, q store.Querier) error {
 		func() (int, error) { return verifyIndexes(ctx, q, sch, snaps) },
 		func() (int, error) { return verifyKeyConflicts(ctx, q) },
 		func() (int, error) { return verifyReferences(ctx, q) },
+		func() (int, error) { return verifyStates(ctx, q, snaps) },
 	} {
 		n, err := check()
 		if err != nil {
@@ -160,4 +161,55 @@ func follows(prev snapshot, status, holderType, holderID, ownerID *string) bool 
 		}
 	}
 	return true
+}
+
+// verifyStates reports devices whose status or holder does not exist
+// (decision 249). Neither column has a foreign key -- a holder names an entity
+// or an account, and one key cannot cover both -- and the transfer chain can
+// agree with itself about a holder that is gone.
+func verifyStates(ctx context.Context, q store.Querier, snaps map[string]snapshot) (int, error) {
+	statuses, err := store.LoadStatusSet(ctx, q)
+	if err != nil {
+		return 0, err
+	}
+	holders := map[model.HolderType]map[string]bool{}
+	for kind, query := range map[model.HolderType]string{
+		model.HolderTypeEntity: `SELECT id FROM holder_entities`,
+		model.HolderTypeUser:   `SELECT id FROM users`,
+	} {
+		ids, err := verifyIDSet(ctx, q, query)
+		if err != nil {
+			return 0, err
+		}
+		holders[kind] = ids
+	}
+	problems := 0
+	for id, snap := range snaps {
+		if _, ok := statuses.Get(model.AssetStatus(snap.status)); !ok {
+			problems++
+			log.Printf("asset %s (%s) is in status %q, which does not exist", snap.name, id, snap.status)
+		}
+		if !holders[model.HolderType(snap.holderType)][snap.holderID] {
+			problems++
+			log.Printf("asset %s (%s) is held by %s:%s, which does not exist", snap.name, id, snap.holderType, snap.holderID)
+		}
+	}
+	return problems, nil
+}
+
+func verifyIDSet(ctx context.Context, q store.Querier, query string) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("verify: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
