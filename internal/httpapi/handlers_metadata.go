@@ -532,31 +532,26 @@ func (s *Server) patchHolder(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	before, _ := s.holders.Get(ctx, c.Param("id"))
+	before, err := s.holders.Get(ctx, c.Param("id"))
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
 
 	// One endpoint, two permissions. Renaming a warehouse and deciding where
 	// every unspecified check-in returns to are different acts, and the second
 	// one is felt for months by people who never touched it.
-	if req.Name != nil || req.Note != nil || len(req.ParentID) > 0 {
-		if !auth.Permissions(c).Can(authz.HolderUpdate) {
-			forbid(c, authz.HolderUpdate)
-			return
-		}
-		in := holder.UpdateInput{Name: req.Name, Note: req.Note}
-		if len(req.ParentID) > 0 {
-			var parent *string
-			if err := json.Unmarshal(req.ParentID, &parent); err != nil {
-				FailField(c, http.StatusBadRequest, "parent_id", i18n.KeyParentIDShape)
-				return
-			}
-			in.ParentID = &parent
-		}
-		if _, err := s.holders.Update(ctx, c.Param("id"), in); err != nil {
-			FailErr(c, err)
-			return
-		}
+	//
+	// Everything that can refuse is asked before anything is written
+	// (decision 247), and what is written is one transaction: a rename used to
+	// commit and the default-stock refusal follow it, answered as a failure
+	// and missing from the audit log.
+	edits := req.Name != nil || req.Note != nil || len(req.ParentID) > 0
+	if edits && !auth.Permissions(c).Can(authz.HolderUpdate) {
+		forbid(c, authz.HolderUpdate)
+		return
 	}
-
+	in := holder.UpdateInput{Name: req.Name, Note: req.Note}
 	if req.DefaultStock != nil {
 		if !auth.Permissions(c).Can(authz.HolderDefaultStock) {
 			forbid(c, authz.HolderDefaultStock)
@@ -570,7 +565,18 @@ func (s *Server) patchHolder(c *gin.Context) {
 				map[string]string{"is_default_stock": i18n.M(i18n.KeyHolderDefaultStock).In(LangOf(c))})
 			return
 		}
-		if err := s.holders.SetDefaultStock(ctx, c.Param("id")); err != nil {
+		in.MarkDefaultStock = true
+	}
+	if len(req.ParentID) > 0 {
+		var parent *string
+		if err := json.Unmarshal(req.ParentID, &parent); err != nil {
+			FailField(c, http.StatusBadRequest, "parent_id", i18n.KeyParentIDShape)
+			return
+		}
+		in.ParentID = &parent
+	}
+	if edits || in.MarkDefaultStock {
+		if _, err := s.holders.Update(ctx, c.Param("id"), in); err != nil {
 			FailErr(c, err)
 			return
 		}

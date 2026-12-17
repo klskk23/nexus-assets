@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -82,7 +83,17 @@ func (s *Server) patchUser(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	id := c.Param("id")
-	before, _ := s.users.Get(ctx, id)
+	before, err := s.users.Get(ctx, id)
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	// Refused before anything is written (decision 247): the disable used to
+	// commit and the empty name be refused after it.
+	if req.Name != nil && strings.TrimSpace(*req.Name) == "" {
+		FailField(c, http.StatusUnprocessableEntity, "name", i18n.KeyUserNameRequired)
+		return
+	}
 
 	if req.Disable != nil {
 		var err error

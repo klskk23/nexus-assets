@@ -176,12 +176,17 @@ func (s *Store) SetDefaultStock(ctx context.Context, id string) error {
 			return i18n.Wrap(ErrNotALocation, i18n.KeyDefaultStockNotLocation,
 				typeLabel(model.EntityType(typ)))
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE holder_entities SET is_default_stock = 0 WHERE is_default_stock = 1`); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE holder_entities SET is_default_stock = 1 WHERE id = ?`, id)
-		return err
+		return markDefaultStock(ctx, tx, id)
 	})
+}
+
+// markDefaultStock moves the marker: there is exactly one default stock point.
+func markDefaultStock(ctx context.Context, tx *sql.Tx, id string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE holder_entities SET is_default_stock = 0 WHERE is_default_stock = 1`); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE holder_entities SET is_default_stock = 1 WHERE id = ?`, id)
+	return err
 }
 
 // ErrNotALocation blocks marking anything else as the default stock point.
@@ -292,6 +297,10 @@ type UpdateInput struct {
 	// ParentID is a double pointer so "leave it alone" and "move it to the
 	// root" are distinguishable -- the same shape the category move uses.
 	ParentID **string
+	// MarkDefaultStock makes it the default stock point in the same
+	// transaction as the rest (decision 247): two writes let a rename commit
+	// and the marking then be refused, which the caller reported as a failure.
+	MarkDefaultStock bool
 }
 
 // Update renames a holder, edits its note, or moves it in the tree.
@@ -326,14 +335,25 @@ func (s *Store) Update(ctx context.Context, id string, in UpdateInput) (model.Ho
 		}
 		cur.ParentID = *in.ParentID
 	}
+	if in.MarkDefaultStock && cur.Type != model.EntityLocation {
+		return cur, i18n.Wrap(ErrNotALocation, i18n.KeyDefaultStockNotLocation, typeLabel(cur.Type))
+	}
 
 	cur.UpdatedAt = time.Now().UTC()
 	err = s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`UPDATE holder_entities SET name = ?, note = ?, parent_id = ?, updated_at = ? WHERE id = ?`,
-			cur.Name, cur.Note, store.NullString(cur.ParentID), store.FormatTime(cur.UpdatedAt), id)
-		return err
+			cur.Name, cur.Note, store.NullString(cur.ParentID), store.FormatTime(cur.UpdatedAt), id); err != nil {
+			return err
+		}
+		if in.MarkDefaultStock {
+			return markDefaultStock(ctx, tx, id)
+		}
+		return nil
 	})
+	if err == nil && in.MarkDefaultStock {
+		cur.IsDefaultStock = true
+	}
 	return cur, err
 }
 
