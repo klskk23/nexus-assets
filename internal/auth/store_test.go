@@ -66,3 +66,21 @@ func TestCreateExplainsARefusedAccount(t *testing.T) {
 		t.Errorf("taken address: %v", err)
 	}
 }
+
+// Decision 236: an account tied to one Google identity is not handed to
+// another that arrives with the same address. A Workspace reassigns bob@corp
+// to a new hire; the new hire signs in and used to receive the old account
+// and its role. The subject was recorded for exactly this and never compared.
+func TestOIDCRefusesASecondIdentityForATiedAccount(t *testing.T) {
+	s, _, ctx := newUserStore(t)
+	first, err := UpsertUser(ctx, s, IDTokenClaims{Subject: "sub-old", Email: "bob@corp.example", EmailVerified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := UpsertUser(ctx, s, IDTokenClaims{Subject: "sub-old", Email: "bob@corp.example", EmailVerified: true}); err != nil || again.ID != first.ID {
+		t.Fatalf("the same identity signs in to the same account: %v %v", again.ID, err)
+	}
+	if _, err := UpsertUser(ctx, s, IDTokenClaims{Subject: "sub-new", Email: "bob@corp.example", EmailVerified: true}); !errors.Is(err, ErrOIDCSubjectMismatch) {
+		t.Fatalf("want ErrOIDCSubjectMismatch, got %v", err)
+	}
+}

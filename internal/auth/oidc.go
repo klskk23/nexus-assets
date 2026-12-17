@@ -112,6 +112,10 @@ func (o *OIDC) Admit(claims IDTokenClaims, known bool) error {
 	return o.checker.Admit(claims)
 }
 
+// ErrOIDCSubjectMismatch refuses a Google identity other than the one the
+// account is tied to (decision 236).
+var ErrOIDCSubjectMismatch = errors.New("the account is tied to another Google identity")
+
 // UpsertUser finds the account for a verified identity, creating it on first
 // sign-in. Automatic creation is safe precisely because Admit already ran.
 //
