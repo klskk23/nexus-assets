@@ -44,6 +44,7 @@ const (
 	KeyOIDCDomainRefused   = "oidc.domain_refused"
 	KeyOIDCEmailMalformed  = "oidc.email_malformed"
 	KeyOIDCExchangeFailed  = "oidc.exchange_failed"
+	KeyOIDCSubjectMismatch = "oidc.subject_mismatch"
 	KeyUploadTooLarge      = "err.upload_too_large"
 	KeyNotTailEvent        = "err.not_tail_event"
 	KeyNoDefaultStock      = "err.no_default_stock"

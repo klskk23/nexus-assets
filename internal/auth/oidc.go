@@ -142,6 +142,12 @@ func UpsertUser(ctx context.Context, users *Store, claims IDTokenClaims) (model.
 			}
 			return users.Get(ctx, u.ID)
 		}
+		// Tied to an identity, and this is not it: the address has been given
+		// to somebody else. They get no account here until an administrator
+		// makes one -- never the previous owner's, with its role.
+		if u.OIDCSubject != claims.Subject {
+			return model.User{}, i18n.Wrap(ErrOIDCSubjectMismatch, i18n.KeyOIDCSubjectMismatch)
+		}
 		return u, nil
 	}
 	name := claims.Name

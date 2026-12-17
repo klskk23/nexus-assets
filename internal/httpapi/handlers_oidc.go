@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -76,6 +77,11 @@ func (s *Server) oidcCallback(c *gin.Context) {
 	}
 
 	u, err := auth.UpsertUser(ctx, s.users, claims)
+	if errors.Is(err, auth.ErrOIDCSubjectMismatch) {
+		log.Printf("oidc: sign-in refused for %s: %v", claims.Email, err)
+		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(userText(c, err)))
+		return
+	}
 	if err != nil {
 		log.Printf("oidc: cannot record the account for %s: %v", claims.Email, err)
 		FailErr(c, err)
