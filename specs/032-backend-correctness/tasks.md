@@ -17,7 +17,7 @@
 - [x] T010 文档：`docs/rules/schema.md`、031 spec 第 116 行注明被 241 细化
 - [x] T011 失败测试：E3 场景 + `internal/schema` 单元测试（解绑后删除被拒、无出路）
 - [x] T012 实现（归属不明收窄为「同 key 定义潜伏在该设备上」，见 `docs/rules/schema.md`）：`POST /fields/:id/delete-preview` + `DELETE /fields/:id` 收确认凭据；
-      归档值清除、版本 +1、事件、唯一/搜索行清理、审计；归属不明仍阻止
+      归档值清除、版本 +1、唯一/搜索行清理、被清除的值写入审计；归属不明仍阻止
 - [x] T013 合约与 `docs/openapi.yaml` 同步、`smoke.sh`
 
 ## 阶段 2：数据正确性
@@ -35,18 +35,34 @@
 
 ## 阶段 3：权限与安全
 
-- [ ] T030 文档：`docs/rules/auth.md` 增补决策 234–239
-- [ ] T031 失败测试 + 修复：管理员边界（决策 234）
-- [ ] T032 失败测试 + 修复：重置密码吊销 API 密钥（决策 235）
-- [ ] T033 失败测试 + 修复：OIDC subject 不符拒绝（决策 236）
-- [ ] T034 失败测试 + 修复：刷新轮换单次消费（决策 237）
-- [ ] T035 失败测试 + 修复：登录限流与等时（决策 238）
-- [ ] T036 失败测试 + 修复：安全头、JSON-only 登录、上传限长、state cookie（决策 239）
-- [ ] T037 失败测试 + 修复：CSV 公式转义与往返（决策 240）
-- [ ] T038 E1、E2 端到端场景
+- [x] T030 文档：`docs/rules/auth.md` 增补决策 234–239
+- [x] T031 失败测试 + 修复：管理员边界（决策 234）
+- [x] T032 失败测试 + 修复：重置密码吊销 API 密钥（决策 235）
+- [x] T033 失败测试 + 修复：OIDC subject 不符拒绝（决策 236）
+- [x] T034 失败测试 + 修复：刷新轮换单次消费（决策 237）
+- [x] T035 失败测试 + 修复：登录限流与等时（决策 238）
+- [x] T036 失败测试 + 修复：安全头、JSON-only 登录、上传限长、state cookie（决策 239）
+- [x] T037 失败测试 + 修复：CSV 公式转义与往返（决策 240）
+- [x] T038 E1、E2 端到端场景
 
 ## 阶段 4：收尾
 
-- [ ] T040 被丢弃的 error（审阅 C-3）在本轮触及的文件里一并修掉
-- [ ] T041 门禁：gofmt / vet / golangci-lint / go test / 覆盖率 / tsc / eslint / vitest / verify（seed 库）
-- [ ] T042 `CLAUDE.md` 当前计划指向 032；审阅报告标注各条目状态
+- [x] T040 被丢弃的 error（审阅 C-3）在本轮触及的文件里一并修掉
+- [x] T041 门禁：gofmt / vet / golangci-lint / go test / 覆盖率 / tsc / eslint / vitest / verify（seed 库）
+- [x] T042 `CLAUDE.md` 当前计划指向 032；审阅报告标注各条目状态
+
+## 记录
+
+- **基线**（T001）：`031-selective-field-inheritance` @ `bccd1bd`（v0.18.0），Go 全量测试通过。
+- **门禁**（T041，2026-12-17，本机）：
+  1. `gofmt -l` 空；`go vet` 通过；`golangci-lint run`（v2.16.0，按 CI 的方式从源码构建）0 issues
+  2. `tsc --noEmit`、`eslint .` 零错误（本轮未改前端）
+  3. `go test ./cmd/... ./internal/...` 全部通过；核心管线（schema+asset+compute）覆盖率 84.2%
+  4. `vitest run --maxWorkers=4`：66 个文件、582 个测试全部通过
+  5. `nexus seed 2000` 后 `nexus verify`：2000 台全部对上
+  6. 无自定义组件
+  7. 文档中文、代码英文
+  - 另：`make smoke`（真实镜像）通过，含新增的字段删除预览一步。
+- **端到端**：`cmd/nexus/e2e_*_test.go` 九个场景，每个结束都对它产生的库跑 `verify`。
+- **未做**：见 `docs/reviews/2026-12-17-takeover-review.md` 顶部「处置状态」。前端尚未接入字段删除预览
+  （决策 241）—— 在那之前，删除一个只剩归档值的字段，编辑器会显示「请先预览并确认」却没有确认的入口。

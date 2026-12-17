@@ -1,5 +1,5 @@
 <!-- SPECKIT START -->
-当前计划：`specs/031-selective-field-inheritance/plan.md`
+当前计划：`specs/032-backend-correctness/spec.md`（基线是 v0.18.0 / 031 分支，不是 `main` —— 见其决策 233）
 <!-- SPECKIT END -->
 
 必读：`.specify/memory/constitution.md`（五项原则、七条合并门禁）与当前 spec。
@@ -37,10 +37,10 @@
 
 以下每条都满足同一个条件：**没有任何目录指针会在你违反它的那一刻提醒你。**
 
-- **权限是十八个全局开关，一个账号绑一个角色**（013 决策 77–85）。开关只回答
+- **权限是十九个全局开关，一个账号绑一个角色**（013 决策 77–85；第十九个是 021 的 `transfer.audit`）。开关只回答
   「能不能」，**不回答「对哪些设备」** —— 系统里没有任何一条查询按调用者收窄。
   **读默认全开放**，只有 `GET /audit` 要权限。
-  **管理员是 `roles.is_admin` 这个标记，不是十八个勾** —— 含义是「全部，包括以后新增的」。
+  **管理员是 `roles.is_admin` 这个标记，不是十九个勾** —— 含义是「全部，包括以后新增的」。
   **加新开关要动六个地方**（023 数过）：`internal/authz/permissions.go` 的常量与 `All`、
   `internal/httpapi/permissions.go` 的名称表、**`internal/i18n/keys.go` 与 `catalog.go`**、
   `web/src/features/auth/usePermissions.ts` 的 `PERMISSIONS`、两份前端 i18n 的 `perm.names`。

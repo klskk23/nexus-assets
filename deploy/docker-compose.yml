@@ -6,10 +6,10 @@
 # 8080 and serves both the API and the interface; there is no second process to
 # keep alive and no static file server to configure.
 #
-# Authentication is real here (accounts, sessions, API keys), but the admission
-# boundary is an email-domain whitelist and nothing else — there are no roles.
-# Anyone who can sign in can do anything. Put it behind a reverse proxy with TLS
-# if it is reachable from anywhere but a LAN.
+# Authentication is real here (accounts, sessions, API keys), and what a
+# signed-in account may do is decided by its role (switches since 013). Who may
+# arrive at all is decided by the email-domain whitelist. Put it behind a
+# reverse proxy with TLS if it is reachable from anywhere but a LAN.
 #
 # The label printer is a separate product with its own compose file. Uncomment
 # the second service below to run both from here; see docs/guides/zenith-printer.md.
