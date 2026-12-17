@@ -36,7 +36,9 @@ const (
 	CodeUnauthenticated = "unauthenticated"
 	// CodeForbidden is authenticated but not allowed -- a permission the
 	// account's role does not carry.
-	CodeForbidden                = "forbidden"
+	CodeForbidden = "forbidden"
+	// CodeRateLimited is too many attempts in too short a time (decision 238).
+	CodeRateLimited              = "rate_limited"
 	CodeDomainNotAllowed         = "domain_not_allowed"
 	CodeNotFound                 = "not_found"
 	CodeValidationFailed         = "validation_failed"

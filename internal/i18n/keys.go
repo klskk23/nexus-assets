@@ -14,6 +14,7 @@ const (
 	KeyInternal          = "err.internal"
 	KeyUnauthenticated   = "err.unauthenticated"
 	KeyBadRequest        = "err.bad_request"
+	KeyLoginLimited      = "auth.login_limited"
 	KeyLoginFailed       = "err.login_failed"
 	KeyAccountDisabled   = "err.account_disabled"
 	KeyDomainNotAllowed  = "err.domain_not_allowed"

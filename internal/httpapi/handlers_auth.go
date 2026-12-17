@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -27,13 +29,29 @@ func (s *Server) login(c *gin.Context) {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
 	}
+	// Decision 238: ten failures per address, fifty per source, then a wait.
+	source := c.ClientIP()
+	if ok, wait := s.logins.Allow(req.Email, source); !ok {
+		minutes := int(math.Ceil(wait.Minutes()))
+		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		FailMsg(c, http.StatusTooManyRequests, CodeRateLimited, i18n.KeyLoginLimited, minutes)
+		return
+	}
 	u, err := s.users.ByEmail(c.Request.Context(), req.Email)
-	if err != nil || u.AuthType != model.AuthLocal || !auth.CheckPassword(u.PasswordHash, req.Password) {
+	local := err == nil && u.AuthType == model.AuthLocal
+	if !local {
+		// The same bcrypt cost as a real check, so the time taken cannot tell
+		// an address with an account from one without.
+		auth.SpendPasswordCheck(req.Password)
+	}
+	if !local || !auth.CheckPassword(u.PasswordHash, req.Password) {
 		// One message for both causes so the endpoint cannot be used to probe
 		// which addresses exist.
+		s.logins.Fail(req.Email, source)
 		FailMsg(c, http.StatusUnauthorized, CodeUnauthenticated, i18n.KeyLoginFailed)
 		return
 	}
+	s.logins.Succeed(req.Email)
 	if u.Status != model.UserActive {
 		FailMsg(c, http.StatusForbidden, CodeUnauthenticated, i18n.KeyAccountDisabled)
 		return

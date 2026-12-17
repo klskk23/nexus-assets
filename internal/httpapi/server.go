@@ -43,6 +43,7 @@ type Server struct {
 	keys      *auth.Keys
 	roles     *authz.Roles
 	webFS     fs.FS
+	logins    *auth.LoginLimiter
 }
 
 // NewServer builds the API server.
@@ -54,7 +55,7 @@ func NewServer(cfg *config.Config, db *store.Store, issuer *auth.Issuer, users *
 	return &Server{cfg: cfg, db: db, issuer: issuer, users: users, schema: sch,
 		holders: holders, assets: assets, transfers: transfers, importer: imp,
 		audit: aud, oidc: oidcFlow, sessions: sessions, keys: keys, roles: roles,
-		printer: printing.New(cfg.PrinterURL), webFS: webFS}
+		printer: printing.New(cfg.PrinterURL), webFS: webFS, logins: auth.NewLoginLimiter()}
 }
 
 // Router builds the gin engine.
