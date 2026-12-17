@@ -113,5 +113,6 @@ func (s *Server) invited(ctx context.Context, email string) bool {
 // setStateCookie plants or clears the OIDC state cookie.
 func setStateCookie(c *gin.Context, value string, maxAge int) {
 	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(stateCookie, value, maxAge, "/", "", c.Request.TLS != nil, true)
+	// isTLS, as the refresh cookie does: Request.TLS is nil behind a proxy.
+	c.SetCookie(stateCookie, value, maxAge, "/", "", isTLS(c), true)
 }
