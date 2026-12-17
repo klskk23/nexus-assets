@@ -62,6 +62,20 @@ paths:
                   user: { $ref: "#/components/schemas/User" }
           description: 签发 8h JWT
         "401": { $ref: "#/components/responses/Error" }
+        "415":
+          description: 请求体没有声明为 application/json（032 决策 239，挡 login CSRF）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429":
+          description: >
+            032 决策 238：同一邮箱 15 分钟内失败 10 次、或同一来源 15 分钟内失败 50 次。
+            窗口满了之后正确的密码也拒绝；`Retry-After` 给出秒数，`error.code` 为 `rate_limited`。
+          headers:
+            Retry-After: { schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /auth/oidc/start:
     get:
