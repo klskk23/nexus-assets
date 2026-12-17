@@ -95,22 +95,8 @@ func planFieldDelete(ctx context.Context, q store.Querier, id string) (fieldDele
 	}
 	plan.field, plan.snapshot = f, snapshot
 
-	plan.refs, err = snapshot.referrersOf(id, f.Key)
-	if err != nil {
+	if plan.refs, err = snapshot.deleteReferrers(f); err != nil || len(plan.refs) > 0 {
 		return plan, err
-	}
-	reach, err := snapshot.FieldReach(id)
-	if err != nil {
-		return plan, err
-	}
-	for _, catID := range reach.CategoryIDs {
-		c := snapshot.categories[catID]
-		if c.DisplayKey == f.Key {
-			plan.refs = append(plan.refs, Referrer{Kind: "display_key", ID: c.ID, Label: c.Name})
-		}
-	}
-	if len(plan.refs) > 0 {
-		return plan, nil
 	}
 
 	rows, err := q.QueryContext(ctx, `
@@ -123,41 +109,76 @@ func planFieldDelete(ctx context.Context, q store.Querier, id string) (fieldDele
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var assetID, categoryID, modelID, raw, displayKey string
-		var version int
-		if err := rows.Scan(&assetID, &categoryID, &modelID, &raw, &version, &displayKey); err != nil {
+		var v heldValue
+		if err := rows.Scan(&v.assetID, &v.categoryID, &v.modelID, &v.raw, &v.version, &v.displayKey); err != nil {
 			return plan, err
 		}
-		owner, err := snapshot.keyOwner(f.Key, categoryID, modelID)
-		if err != nil {
+		if err := plan.classify(v); err != nil {
 			return plan, err
-		}
-		if owner != "" && owner != id {
-			continue
-		}
-		attrs, err := store.UnmarshalJSONMap(raw)
-		if err != nil {
-			return plan, err
-		}
-		name := model.AssetDisplayName(assetID, attrs, displayKey)
-		latent, isLatent := snapshot.latentOwner(f, categoryID, modelID)
-		switch {
-		case owner == id:
-			plan.liveTotal++
-			if len(plan.live) < blockerLimit {
-				plan.live = append(plan.live, Blocker{AssetID: assetID, Name: name})
-			}
-		case isLatent:
-			plan.other = latent
-			plan.ambiguousTotal++
-			if len(plan.ambiguous) < blockerLimit {
-				plan.ambiguous = append(plan.ambiguous, Blocker{AssetID: assetID, Name: name})
-			}
-		default:
-			plan.purge = append(plan.purge, purgeRow{id: assetID, version: version, value: attrs[f.Key], name: name})
 		}
 	}
 	return plan, rows.Err()
+}
+
+// deleteReferrers is the configuration that reads the field: expressions, and
+// the display key of a category it reaches.
+func (s *SchemaSnapshot) deleteReferrers(f model.FieldDefinition) ([]Referrer, error) {
+	refs, err := s.referrersOf(f.ID, f.Key)
+	if err != nil {
+		return nil, err
+	}
+	reach, err := s.FieldReach(f.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, catID := range reach.CategoryIDs {
+		c := s.categories[catID]
+		if c.DisplayKey == f.Key {
+			refs = append(refs, Referrer{Kind: "display_key", ID: c.ID, Label: c.Name})
+		}
+	}
+	return refs, nil
+}
+
+// heldValue is one device holding a non-empty value under the field's key.
+type heldValue struct {
+	assetID, categoryID, modelID, raw, displayKey string
+	version                                       int
+}
+
+// classify sorts one device into live, ambiguous or purgeable -- or leaves it
+// out when another definition applies to it and the value is that one's.
+func (p *fieldDeletePlan) classify(v heldValue) error {
+	f := p.field
+	owner, err := p.snapshot.keyOwner(f.Key, v.categoryID, v.modelID)
+	if err != nil {
+		return err
+	}
+	if owner != "" && owner != f.ID {
+		return nil
+	}
+	attrs, err := store.UnmarshalJSONMap(v.raw)
+	if err != nil {
+		return err
+	}
+	name := model.AssetDisplayName(v.assetID, attrs, v.displayKey)
+	latent, isLatent := p.snapshot.latentOwner(f, v.categoryID, v.modelID)
+	switch {
+	case owner == f.ID:
+		p.liveTotal++
+		if len(p.live) < blockerLimit {
+			p.live = append(p.live, Blocker{AssetID: v.assetID, Name: name})
+		}
+	case isLatent:
+		p.other = latent
+		p.ambiguousTotal++
+		if len(p.ambiguous) < blockerLimit {
+			p.ambiguous = append(p.ambiguous, Blocker{AssetID: v.assetID, Name: name})
+		}
+	default:
+		p.purge = append(p.purge, purgeRow{id: v.assetID, version: v.version, value: attrs[f.Key], name: name})
+	}
+	return nil
 }
 
 // latentOwner finds another definition with the same key that is bound where

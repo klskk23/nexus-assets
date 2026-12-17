@@ -525,16 +525,19 @@ func (s *Server) createHolder(c *gin.Context) {
 	c.JSON(http.StatusCreated, out)
 }
 
+// holderPatch is the body of PATCH /holders/:id.
+type holderPatch struct {
+	DefaultStock *bool   `json:"is_default_stock"`
+	Name         *string `json:"name"`
+	Note         *string `json:"note"`
+	// RawMessage, not **string: unmarshalling JSON null into a double
+	// pointer clears the outer one, so "detach from the parent" would be
+	// indistinguishable from "leave the parent alone".
+	ParentID json.RawMessage `json:"parent_id"`
+}
+
 func (s *Server) patchHolder(c *gin.Context) {
-	var req struct {
-		DefaultStock *bool   `json:"is_default_stock"`
-		Name         *string `json:"name"`
-		Note         *string `json:"note"`
-		// RawMessage, not **string: unmarshalling JSON null into a double
-		// pointer clears the outer one, so "detach from the parent" would be
-		// indistinguishable from "leave the parent alone".
-		ParentID json.RawMessage `json:"parent_id"`
-	}
+	var req holderPatch
 	if err := c.ShouldBindJSON(&req); err != nil {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
@@ -545,45 +548,11 @@ func (s *Server) patchHolder(c *gin.Context) {
 		FailErr(c, err)
 		return
 	}
-
-	// One endpoint, two permissions. Renaming a warehouse and deciding where
-	// every unspecified check-in returns to are different acts, and the second
-	// one is felt for months by people who never touched it.
-	//
-	// Everything that can refuse is asked before anything is written
-	// (decision 247), and what is written is one transaction: a rename used to
-	// commit and the default-stock refusal follow it, answered as a failure
-	// and missing from the audit log.
-	edits := req.Name != nil || req.Note != nil || len(req.ParentID) > 0
-	if edits && !auth.Permissions(c).Can(authz.HolderUpdate) {
-		forbid(c, authz.HolderUpdate)
+	in, ok := holderUpdateInput(c, req)
+	if !ok {
 		return
 	}
-	in := holder.UpdateInput{Name: req.Name, Note: req.Note}
-	if req.DefaultStock != nil {
-		if !auth.Permissions(c).Can(authz.HolderDefaultStock) {
-			forbid(c, authz.HolderDefaultStock)
-			return
-		}
-		// Saying false used to be accepted and then quietly ignored, so a
-		// request that did nothing came back 200. The marker moves; it does not
-		// switch off.
-		if !*req.DefaultStock {
-			Fail(c, http.StatusUnprocessableEntity, CodeValidationFailed, i18n.M(i18n.KeyHolderDefaultStock).In(LangOf(c)),
-				map[string]string{"is_default_stock": i18n.M(i18n.KeyHolderDefaultStock).In(LangOf(c))})
-			return
-		}
-		in.MarkDefaultStock = true
-	}
-	if len(req.ParentID) > 0 {
-		var parent *string
-		if err := json.Unmarshal(req.ParentID, &parent); err != nil {
-			FailField(c, http.StatusBadRequest, "parent_id", i18n.KeyParentIDShape)
-			return
-		}
-		in.ParentID = &parent
-	}
-	if edits || in.MarkDefaultStock {
+	if in.Name != nil || in.Note != nil || in.ParentID != nil || in.MarkDefaultStock {
 		if _, err := s.holders.Update(ctx, c.Param("id"), in); err != nil {
 			FailErr(c, err)
 			return
@@ -598,6 +567,47 @@ func (s *Server) patchHolder(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// holderUpdateInput checks everything a holder patch could be refused for,
+// before anything is written (decision 247), and answers if it is.
+//
+// One endpoint, two permissions. Renaming a warehouse and deciding where
+// every unspecified check-in returns to are different acts, and the second
+// one is felt for months by people who never touched it. A rename used to
+// commit and the default-stock refusal follow it, answered as a failure and
+// missing from the audit log.
+func holderUpdateInput(c *gin.Context, req holderPatch) (holder.UpdateInput, bool) {
+	in := holder.UpdateInput{Name: req.Name, Note: req.Note}
+	edits := req.Name != nil || req.Note != nil || len(req.ParentID) > 0
+	if edits && !auth.Permissions(c).Can(authz.HolderUpdate) {
+		forbid(c, authz.HolderUpdate)
+		return in, false
+	}
+	if req.DefaultStock != nil {
+		if !auth.Permissions(c).Can(authz.HolderDefaultStock) {
+			forbid(c, authz.HolderDefaultStock)
+			return in, false
+		}
+		// Saying false used to be accepted and then quietly ignored, so a
+		// request that did nothing came back 200. The marker moves; it does
+		// not switch off.
+		if !*req.DefaultStock {
+			Fail(c, http.StatusUnprocessableEntity, CodeValidationFailed, i18n.M(i18n.KeyHolderDefaultStock).In(LangOf(c)),
+				map[string]string{"is_default_stock": i18n.M(i18n.KeyHolderDefaultStock).In(LangOf(c))})
+			return in, false
+		}
+		in.MarkDefaultStock = true
+	}
+	if len(req.ParentID) > 0 {
+		var parent *string
+		if err := json.Unmarshal(req.ParentID, &parent); err != nil {
+			FailField(c, http.StatusBadRequest, "parent_id", i18n.KeyParentIDShape)
+			return in, false
+		}
+		in.ParentID = &parent
+	}
+	return in, true
 }
 
 // holderUsage answers "what would deleting this cost" before anyone commits to

@@ -110,3 +110,17 @@ func (zeros) Read(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// A body that is not a form still says which part is missing, as the import
+// dialog's error mapping expects; deploy/smoke.sh asserts the same. Bounding
+// the upload first must not turn this into a generic refusal.
+func TestImportWithoutAFormNamesTheMissingCategory(t *testing.T) {
+	h := newHarness(t)
+	for _, route := range []string{"/api/import/preview", "/api/import/commit"} {
+		rec := h.post(t, route, `{}`)
+		env := decode[Envelope](t, rec)
+		if rec.Code != http.StatusBadRequest || env.Error.Fields["category_id"] == "" {
+			t.Errorf("%s: want 400 on category_id, got %d %s", route, rec.Code, rec.Body.String())
+		}
+	}
+}

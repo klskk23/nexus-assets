@@ -319,19 +319,8 @@ func (s *Store) Update(ctx context.Context, id string, in UpdateInput) (model.Ho
 		cur.Note = *in.Note
 	}
 	if in.ParentID != nil {
-		if err := s.checkParent(ctx, cur.Type, *in.ParentID); err != nil {
+		if err := s.checkMove(ctx, cur, *in.ParentID); err != nil {
 			return cur, err
-		}
-		// Its own descendants are not eligible: a cycle would make the tree
-		// unwalkable and every ancestor query non-terminating.
-		if *in.ParentID != nil {
-			descends, err := s.descendsFrom(ctx, **in.ParentID, id)
-			if err != nil {
-				return cur, err
-			}
-			if descends || **in.ParentID == id {
-				return cur, i18n.Wrap(ErrParentInvalid, i18n.KeyHolderCycle, cur.Name)
-			}
 		}
 		cur.ParentID = *in.ParentID
 	}
@@ -355,6 +344,26 @@ func (s *Store) Update(ctx context.Context, id string, in UpdateInput) (model.Ho
 		cur.IsDefaultStock = true
 	}
 	return cur, err
+}
+
+// checkMove refuses a new parent the tree rules or a cycle forbid.
+func (s *Store) checkMove(ctx context.Context, cur model.HolderEntity, parentID *string) error {
+	if err := s.checkParent(ctx, cur.Type, parentID); err != nil {
+		return err
+	}
+	if parentID == nil {
+		return nil
+	}
+	// Its own descendants are not eligible: a cycle would make the tree
+	// unwalkable and every ancestor query non-terminating.
+	descends, err := s.descendsFrom(ctx, *parentID, cur.ID)
+	if err != nil {
+		return err
+	}
+	if descends || *parentID == cur.ID {
+		return i18n.Wrap(ErrParentInvalid, i18n.KeyHolderCycle, cur.Name)
+	}
+	return nil
 }
 
 // checkParent enforces what may hang from what.

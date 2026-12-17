@@ -89,8 +89,9 @@ func (s *Server) readUpload(c *gin.Context) (string, *strings.Reader, bool) {
 			FailMsg(c, http.StatusRequestEntityTooLarge, CodeValidationFailed, i18n.KeyUploadTooLarge)
 			return "", nil, false
 		}
-		FailField(c, http.StatusBadRequest, "file", i18n.KeyImportNeedFile)
-		return "", nil, false
+		// Any other failure means the body is not a usable form. The checks
+		// below then find no category or no file and name the part that is
+		// missing, which says more than "malformed" would.
 	}
 	categoryID := c.PostForm("category_id")
 	if categoryID == "" {
