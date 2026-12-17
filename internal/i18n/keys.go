@@ -246,6 +246,7 @@ const (
 	KeyImportModelMissing    = "import.model_missing"
 	KeyImportHolderEmpty     = "import.holder_empty"
 	KeyImportHolderMiss      = "import.holder_missing"
+	KeyImportHolderAmbig     = "import.holder_ambiguous"
 
 	// CSV column headers, shared by the export and the import template.
 	KeyColSN        = "csv.sn"

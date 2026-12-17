@@ -223,6 +223,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyImportModelMissing: "找不到型号「%s」，请先在型号页建立",
 		KeyImportHolderEmpty:  "持有方不能为空",
 		KeyImportHolderMiss:   "找不到持有方「%s」，请先在持有方页建立",
+		KeyImportHolderAmbig:  "有不止一个持有方叫「%s」，无法确定是哪一个；请先在持有方页把它们改成不同的名称",
 
 		KeyColSN:        "资产编号",
 		KeyColCategory:  "类别",
@@ -455,6 +456,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyImportModelMissing: "No model called %q. Create it on the models page first.",
 		KeyImportHolderEmpty:  "The holder cannot be empty.",
 		KeyImportHolderMiss:   "No holder called %q. Create it on the holders page first.",
+		KeyImportHolderAmbig:  "More than one holder is called %q, so which one is meant cannot be told. Give them different names on the holders page first.",
 
 		KeyColSN:        "Asset number",
 		KeyColCategory:  "Category",

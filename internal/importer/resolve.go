@@ -27,7 +27,11 @@ type lookups struct {
 	// this model. The two need different fixes (016, decision 107).
 	vendorsByName map[string]string
 	holdersByName map[string]model.HolderEntity
-	fieldByKey    map[string]model.BoundField
+	// ambiguousHolders holds names more than one holder carries (decision
+	// 245). UNIQUE(type, name, parent_id) lets a 机房 hang under each company,
+	// and a sheet that names only "机房" cannot say which.
+	ambiguousHolders map[string]bool
+	fieldByKey       map[string]model.BoundField
 	// displayKey is the category's nominated identifier, so a preview row can
 	// show the same label the asset will carry once it exists.
 	displayKey   string
@@ -36,12 +40,13 @@ type lookups struct {
 
 func (s *Service) buildLookups(ctx context.Context, snapshot *schema.SchemaSnapshot, categoryID string) (*lookups, error) {
 	l := &lookups{
-		modelsByName:    map[string]string{},
-		modelsByPair:    map[[2]string]string{},
-		ambiguousModels: map[string]bool{},
-		vendorsByName:   map[string]string{},
-		holdersByName:   map[string]model.HolderEntity{},
-		fieldByKey:      map[string]model.BoundField{},
+		modelsByName:     map[string]string{},
+		modelsByPair:     map[[2]string]string{},
+		ambiguousModels:  map[string]bool{},
+		vendorsByName:    map[string]string{},
+		holdersByName:    map[string]model.HolderEntity{},
+		ambiguousHolders: map[string]bool{},
+		fieldByKey:       map[string]model.BoundField{},
 	}
 
 	cat, err := snapshot.Category(categoryID)
@@ -85,7 +90,12 @@ func (s *Service) buildLookups(ctx context.Context, snapshot *schema.SchemaSnaps
 	// Every entity on file is a candidate: archiving is gone, so an entity
 	// that exists is one that can hold something.
 	for _, e := range entities {
-		l.holdersByName[strings.TrimSpace(e.Name)] = e
+		name := strings.TrimSpace(e.Name)
+		if _, dup := l.holdersByName[name]; dup {
+			l.ambiguousHolders[name] = true
+			continue
+		}
+		l.holdersByName[name] = e
 	}
 
 	// Labels for every possible column support mismatch diagnostics only.
@@ -144,6 +154,9 @@ func (l *lookups) resolveHolder(name string) (model.HolderEntity, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return model.HolderEntity{}, i18n.M(i18n.KeyImportHolderEmpty)
+	}
+	if l.ambiguousHolders[name] {
+		return model.HolderEntity{}, i18n.M(i18n.KeyImportHolderAmbig, name)
 	}
 	e, ok := l.holdersByName[name]
 	if !ok {
