@@ -13,6 +13,7 @@ import (
 	"github.com/klskk23/nexus-assets/internal/authz"
 	"github.com/klskk23/nexus-assets/internal/holder"
 	"github.com/klskk23/nexus-assets/internal/i18n"
+	"github.com/klskk23/nexus-assets/internal/model"
 	"github.com/klskk23/nexus-assets/internal/schema"
 )
 
@@ -143,6 +144,12 @@ var refusals = []struct {
 	// request is malformed, the system refuses to end up in that state.
 	{schema.ErrBindingModeConflict, refusal{http.StatusConflict, CodeReferenceBlocked, "", ""}},
 	{schema.ErrDisplayKeyNotCategoryField, refusal{http.StatusUnprocessableEntity, CodeValidationFailed, "", "display_key"}},
+
+	// Decision 242, and review F-5: a write naming a status or holder that is
+	// not there, or a move the status machine forbids, says so on the field.
+	{model.ErrUnknownStatus, refusal{http.StatusUnprocessableEntity, CodeValidationFailed, "", "status"}},
+	{model.ErrIllegalTransition, refusal{http.StatusUnprocessableEntity, CodeIllegalTransition, "", "status"}},
+	{model.ErrUnknownHolder, refusal{http.StatusUnprocessableEntity, CodeValidationFailed, "", "holder_id"}},
 
 	{holder.ErrDefaultStockRequired, refusal{http.StatusConflict, CodeReferenceBlocked, "", ""}},
 	{holder.ErrParentRequired, refusal{http.StatusUnprocessableEntity, CodeValidationFailed, "", "parent_id"}},

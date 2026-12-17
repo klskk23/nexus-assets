@@ -1,7 +1,8 @@
 package model
 
 import (
-	"strings"
+	"errors"
+	"github.com/klskk23/nexus-assets/internal/i18n"
 	"testing"
 )
 
@@ -62,7 +63,9 @@ func TestRetiredIsTerminalWithHelpfulMessage(t *testing.T) {
 	if err == nil {
 		t.Fatal("retired must be terminal")
 	}
-	if !strings.Contains(err.Error(), "tail transfer event") {
+	// The words live in the catalogue now (review F-5); what the rule owns is
+	// which sentence it picked, and that it is a refused move.
+	if !errors.Is(err, ErrIllegalTransition) || !i18n.HasKey(err, i18n.KeyTransitionTerminal) {
 		t.Errorf("error should point at the correction path, got: %v", err)
 	}
 }
@@ -72,7 +75,7 @@ func TestLostCannotGoStraightToInUse(t *testing.T) {
 	if err == nil {
 		t.Fatal("lost -> in_use must be refused")
 	}
-	if !strings.Contains(err.Error(), "checked back in") {
+	if !errors.Is(err, ErrIllegalTransition) || !i18n.HasKey(err, i18n.KeyTransitionRecoverFirst) {
 		t.Errorf("error should explain the check-in requirement, got: %v", err)
 	}
 }

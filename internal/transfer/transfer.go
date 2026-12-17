@@ -150,6 +150,12 @@ func applyOne(ctx context.Context, tx *sql.Tx, statuses model.StatusSet, assetID
 	if err := statuses.ValidateTransition(from.Status, to.Status); err != nil {
 		return nil, err
 	}
+	// Somewhere real (decision 242): holder_id has no foreign key to stop it.
+	if !from.Holder.Equal(to.Holder) {
+		if err := store.CheckHolder(ctx, tx, to.Holder); err != nil {
+			return nil, err
+		}
+	}
 
 	kind, emit := model.DeriveTransferKind(&from, to)
 	if !emit {

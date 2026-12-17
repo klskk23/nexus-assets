@@ -140,6 +140,11 @@ func editOne(ctx context.Context, tx *sql.Tx, statuses model.StatusSet, id strin
 			return cur, err
 		}
 	}
+	if req.ToHolder != nil {
+		if err := store.CheckHolder(ctx, tx, cur.ToHolder); err != nil {
+			return cur, err
+		}
+	}
 
 	// Only keep the first correction's original; a second edit must not erase
 	// what the event said when it was first written.

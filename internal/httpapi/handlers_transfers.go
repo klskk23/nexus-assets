@@ -275,33 +275,15 @@ func failTransfer(c *gin.Context, err error) {
 			map[string]string{"to_holder_id": i18n.M(i18n.KeyNoDefaultStock).In(LangOf(c))})
 	case errors.Is(err, transfer.ErrNotFound), errors.Is(err, transfer.ErrAssetNotFound):
 		FailMsg(c, http.StatusNotFound, CodeNotFound, i18n.KeyNotFound)
-	case isTransitionError(err):
+	case errors.Is(err, model.ErrIllegalTransition), errors.Is(err, model.ErrUnknownStatus):
 		Fail(c, http.StatusUnprocessableEntity, CodeIllegalTransition, userText(c, err),
 			map[string]string{"to_status": userText(c, err)})
+	case errors.Is(err, model.ErrUnknownHolder):
+		Fail(c, http.StatusUnprocessableEntity, CodeValidationFailed, userText(c, err),
+			map[string]string{"to_holder_id": userText(c, err)})
 	default:
 		FailErr(c, err)
 	}
-}
-
-// isTransitionError recognises the status-machine and holder-coupling refusals,
-// which arrive as plain errors from the model layer.
-func isTransitionError(err error) bool {
-	msg := err.Error()
-	for _, marker := range []string{"terminal", "checked back in", "not allowed", "unknown status"} {
-		if len(msg) >= len(marker) && indexOfString(msg, marker) >= 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func indexOfString(h, n string) int {
-	for i := 0; i+len(n) <= len(h); i++ {
-		if h[i:i+len(n)] == n {
-			return i
-		}
-	}
-	return -1
 }
 
 // listTransfers answers "where did devices go", across every asset.

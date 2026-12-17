@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/klskk23/nexus-assets/internal/i18n"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/klskk23/nexus-assets/internal/asset"
@@ -349,7 +349,7 @@ func TestIllegalTransitionsRefused(t *testing.T) {
 			AssetIDs: []string{id}, ToStatus: status(model.StatusInStock),
 			ToHolder: &model.Holder{Type: model.HolderTypeEntity, ID: f.warehouseID}, ActorID: f.userID,
 		})
-		if err == nil || !strings.Contains(err.Error(), "terminal") {
+		if !errors.Is(err, model.ErrIllegalTransition) || !i18n.HasKey(err, i18n.KeyTransitionTerminal) {
 			t.Fatalf("want a terminal-status error, got %v", err)
 		}
 	})
@@ -365,7 +365,7 @@ func TestIllegalTransitionsRefused(t *testing.T) {
 			AssetIDs: []string{id}, ToStatus: status(model.StatusInUse),
 			ToHolder: &model.Holder{Type: model.HolderTypeUser, ID: f.otherID}, ActorID: f.userID,
 		})
-		if err == nil || !strings.Contains(err.Error(), "checked back in") {
+		if !errors.Is(err, model.ErrIllegalTransition) || !i18n.HasKey(err, i18n.KeyTransitionRecoverFirst) {
 			t.Fatalf("want a check-in-first error, got %v", err)
 		}
 	})

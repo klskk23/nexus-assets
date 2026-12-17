@@ -3,6 +3,7 @@ package asset
 import (
 	"context"
 	"errors"
+	"github.com/klskk23/nexus-assets/internal/i18n"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -521,7 +522,7 @@ func TestRetiredIsTerminalInThePipeline(t *testing.T) {
 	if err == nil {
 		t.Fatal("nothing may transition out of retired")
 	}
-	if !strings.Contains(err.Error(), "terminal") {
+	if !errors.Is(err, model.ErrIllegalTransition) || !i18n.HasKey(err, i18n.KeyTransitionTerminal) {
 		t.Errorf("error should say why, got %v", err)
 	}
 }

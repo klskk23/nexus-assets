@@ -2,7 +2,8 @@ package model
 
 import (
 	"errors"
-	"fmt"
+
+	"github.com/klskk23/nexus-assets/internal/i18n"
 )
 
 // The refusals a write that names a status or a holder can meet. They are
@@ -112,19 +113,28 @@ func (set StatusSet) CanTransition(from, to AssetStatus) bool {
 
 // ValidateTransition returns a descriptive error when the move is not allowed.
 func (set StatusSet) ValidateTransition(from, to AssetStatus) error {
-	if _, ok := set.byKey[to]; !ok {
-		return fmt.Errorf("unknown status %q", to)
+	if err := set.Check(to); err != nil {
+		return err
 	}
 	if set.CanTransition(from, to) {
 		return nil
 	}
 	if s, ok := set.byKey[from]; ok && s.Terminal {
-		return fmt.Errorf("%s is terminal: correct a mistaken write-off by editing the tail transfer event", from)
+		return i18n.Wrap(ErrIllegalTransition, i18n.KeyTransitionTerminal, set.Label(from))
 	}
 	if from == StatusLost && to == StatusInUse {
-		return fmt.Errorf("a recovered device must be checked back in before it can be checked out again")
+		return i18n.Wrap(ErrIllegalTransition, i18n.KeyTransitionRecoverFirst)
 	}
-	return fmt.Errorf("transition %s -> %s is not allowed", from, to)
+	return i18n.Wrap(ErrIllegalTransition, i18n.KeyTransitionNotAllowed, set.Label(from), set.Label(to))
+}
+
+// Check refuses a status that is not one of the configured ones -- the whole
+// check a new device's first status gets, since there is nothing it moves from.
+func (set StatusSet) Check(k AssetStatus) error {
+	if _, ok := set.byKey[k]; !ok {
+		return i18n.Wrap(ErrUnknownStatus, i18n.KeyStatusUnknown)
+	}
+	return nil
 }
 
 // CountsAsAvailable reports whether a status belongs in the category

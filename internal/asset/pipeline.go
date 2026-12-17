@@ -459,12 +459,27 @@ func recordMove(ctx context.Context, tx *sql.Tx, id string, prep Prepared,
 	}
 	to := model.AssetState{Status: in.Status, Holder: in.Holder, OwnerID: in.OwnerID}
 
-	if from != nil {
-		statuses, err := store.LoadStatusSet(ctx, tx)
-		if err != nil {
+	statuses, err := store.LoadStatusSet(ctx, tx)
+	if err != nil {
+		return err
+	}
+	// A new device has nothing to move from, but its first status still has
+	// to be one there is (decision 242).
+	if from == nil {
+		err = statuses.Check(to.Status)
+	} else {
+		err = statuses.ValidateTransition(from.Status, to.Status)
+	}
+	if err != nil {
+		return err
+	}
+	if from == nil || !from.Holder.Equal(to.Holder) {
+		if err := store.CheckHolder(ctx, tx, to.Holder); err != nil {
 			return err
 		}
-		if err := statuses.ValidateTransition(from.Status, to.Status); err != nil {
+	}
+	if in.HomeHolder != nil {
+		if err := store.CheckHolder(ctx, tx, *in.HomeHolder); err != nil {
 			return err
 		}
 	}

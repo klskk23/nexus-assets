@@ -17,7 +17,10 @@ func TestIllegalTransitionSaysWhyInBothLanguages(t *testing.T) {
 	if rec := h.post(t, "/api/transfers", `{"asset_ids":["`+id+`"],"to_status":"retired"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("retire: %d %s", rec.Code, rec.Body.String())
 	}
-	for lang, want := range map[string]string{"zh-CN": "报废", "en": "retired"} {
+	// Status labels are data with one wording (they are not in the catalogue),
+	// so both languages name the status as it is stored; the sentence around
+	// it is what changes.
+	for lang, want := range map[string]string{"zh-CN": "「已报废」是终态", "en": "is a final status"} {
 		rec := h.doLang(t, lang, http.MethodPost, "/api/transfers",
 			`{"asset_ids":["`+id+`"],"to_status":"in_stock","check_in":true}`)
 		env := decode[Envelope](t, rec)
