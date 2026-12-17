@@ -88,6 +88,17 @@ func TestE2EUnboundComputedFieldCanBeDeletedWithItsArchivedValues(t *testing.T) 
 	if n := a.must(http.StatusOK, http.MethodGet, "/api/assets?q="+url.QueryEscape(serial), nil).json().num("total"); n != 0 {
 		t.Errorf("a deleted field's value should no longer be found, found %v", n)
 	}
+
+	// Not traceless: the audit entry of the delete carries every value it took.
+	entries := a.must(http.StatusOK, http.MethodGet,
+		"/api/audit?target_type=field&action=delete&target_id="+calc, nil).list()
+	if len(entries) != 1 {
+		t.Fatalf("one audit entry for the delete, got %d", len(entries))
+	}
+	purged, _ := entries[0].obj("before")["purged_values"].([]any)
+	if len(purged) != 3 || purged[0].(map[string]any)["value"] != serial {
+		t.Errorf("the audit entry should hold the three removed values: %v", entries[0])
+	}
 }
 
 // A field that is still bound is not "retired": the refusal still says to

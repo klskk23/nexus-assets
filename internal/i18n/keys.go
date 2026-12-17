@@ -153,6 +153,8 @@ const (
 	KeyFieldReferenced             = "field.referenced"
 	KeyFieldInUseByAssets          = "field.in_use_by_assets"
 	KeyListTruncated               = "common.list_truncated"
+	KeyFieldDeleteNeedsConfirm     = "field.delete_needs_confirmation"
+	KeyFieldArchivedAmbiguous      = "field.archived_ambiguous"
 	// KeyPassthrough carries text that is already final -- an underlying
 	// error whose wording this system does not own.
 	KeyPassthrough         = "common.passthrough"

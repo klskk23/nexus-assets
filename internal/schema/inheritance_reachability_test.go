@@ -60,9 +60,15 @@ func TestInheritanceDeleteProtectsUnboundArchivedValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedAsset(t, s, ctx, root.ID, "archived", `{"retired":"keep me"}`)
-	_, blockers, total, err := s.DeleteField(ctx, field.ID)
-	if !errors.Is(err, ErrFieldInUse) || total != 1 || len(blockers) != 1 {
-		t.Fatalf("unbound archived guard: blockers=%v total=%d err=%v", blockers, total, err)
+	// Decision 241: still protected -- an unconfirmed delete keeps the value --
+	// but no longer a dead end. The refusal asks for confirmation instead of
+	// telling somebody to unbind a field that has no binding left.
+	if _, _, _, err := s.DeleteField(ctx, field.ID); !errors.Is(err, ErrConfirmationRequired) {
+		t.Fatalf("unbound archived guard: want ErrConfirmationRequired, got %v", err)
+	}
+	var value string
+	if err := s.db.ReadDB().QueryRowContext(ctx, `SELECT json_extract(attrs,'$.retired') FROM assets WHERE id='archived'`).Scan(&value); err != nil || value != "keep me" {
+		t.Fatalf("an unconfirmed delete must keep the archived value: %q %v", value, err)
 	}
 }
 

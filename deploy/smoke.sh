@@ -427,6 +427,18 @@ test -n "$GROUP"
 curl -fsS -X DELETE "http://127.0.0.1:$PORT/api/field-groups/$GROUP" \
   -H "Authorization: Bearer $TOKEN"
 
+# Decision 241: a field delete can be previewed, and a clean one needs no token.
+say "a field delete is previewed, then carried out"
+DOOMED=$(curl -fsS -X POST "http://127.0.0.1:$PORT/api/fields" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"key":"smoke_doomed","label":"Smoke Doomed","type":"text"}' | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+test -n "$DOOMED"
+curl -fsS -X POST "http://127.0.0.1:$PORT/api/fields/$DOOMED/delete-preview" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}' \
+  | grep -q '"requires_confirmation":false'
+test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+  "http://127.0.0.1:$PORT/api/fields/$DOOMED" -H "Authorization: Bearer $TOKEN")" = 204
+
 # Migrations ran once on a fresh directory; now they have to be a no-op against
 # a database that already has them, and the account has to still be there.
 say "restarting"

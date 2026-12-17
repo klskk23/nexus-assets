@@ -795,12 +795,61 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
     delete:
       tags: [metadata]
-      summary: 删除信息项。有引用或有资产取值时拒绝
+      summary: 删除信息项。有引用或现行取值时拒绝；只剩本字段的归档值时经确认一并清除
       description: >
         取代停用。被表达式键引用或被某类别选作显示编号时返回 409 并附 referrers；
-        有资产填了非空值时返回 409 并附 blockers 与 total，提示改为从类别上解绑。
+        仍对设备生效且有非空值时返回 409 并附 blockers 与 total，提示先解绑。
+        032 决策 241：字段对某台设备已不生效、值只是归档值时，若没有别的定义用同一个 key，
+        这些值可随删除一起清除，但须先经 `POST /fields/{id}/delete-preview` 取得确认凭据，
+        不带凭据返回 409 `confirmation_required`，凭据与当前状态不符返回 409 `impact_stale`；
+        若别的定义也用这个 key，归属不明，返回 409 `reference_blocked` 并附 blockers 与 total。
+        被清除的设备 version 加一，被清除的值逐台写入这次删除的审计记录（before.purged_values）。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmation_token: { type: string }
       responses:
         "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /fields/{id}/delete-preview:
+    post:
+      tags: [metadata]
+      summary: 只读预览删除字段会一并清除的归档值
+      description: >
+        必须认证，但不需要 schema.manage；不写库、不产生审计记录。
+        与 `DELETE /fields/{id}` 同一套规划与拒绝：会被拒绝的删除在这里以同样的 409 拒绝。
+        有归档值要清除时签发只对这一次删除有效的确认凭据，覆盖字段定义、当前 schema
+        以及每台受影响设备的 id、version 与值。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 将被清除的归档值台数、前 5 台样例与确认凭据
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [field_id, archived, samples, requires_confirmation]
+                properties:
+                  field_id: { type: string }
+                  archived: { type: integer }
+                  samples:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        asset_id: { type: string }
+                        name: { type: string }
+                        value: {}
+                  requires_confirmation: { type: boolean }
+                  confirmation_token: { type: string }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
   /fields/{id}/asset-count:

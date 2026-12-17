@@ -710,47 +710,87 @@ func (s *Server) failHolderDelete(c *gin.Context, err error, usage holder.Usage)
 
 // deleteField removes an information item.
 //
-// Two kinds of refusal, and they carry different payloads because the user has
-// to do different things about them: a configuration reference is fixed by
-// editing that configuration, while stored data is fixed by unbinding instead.
+// Three kinds of refusal, and they carry different payloads because the user
+// has to do different things about them: a configuration reference is fixed by
+// editing that configuration, a value the field still applies to is fixed by
+// unbinding, and archived values whose owner cannot be told apart are fixed by
+// dealing with the other field of the same key first.
+//
+// A field with no binding left whose archived values are unambiguously its
+// own is deleted together with them -- once the delete preview of exactly
+// those values has been confirmed (decision 241).
 func (s *Server) deleteField(c *gin.Context) {
 	ctx := c.Request.Context()
+	var request struct {
+		ConfirmationToken string `json:"confirmation_token"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil && !errors.Is(err, io.EOF) {
+		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
+		return
+	}
 	before, err := s.schema.GetField(ctx, c.Param("id"))
 	if err != nil {
 		FailErr(c, err)
 		return
 	}
 
-	referrers, blockers, total, err := s.schema.DeleteField(ctx, c.Param("id"))
+	res, err := s.schema.DeleteFieldConfirmed(ctx, c.Param("id"), request.ConfirmationToken)
+	if failFieldDelete(c, res, err) {
+		return
+	}
+
+	// The removed values ride in the entry: it is the one place they survive.
+	var recorded any = before
+	if len(res.Purged) > 0 {
+		recorded = struct {
+			model.FieldDefinition
+			PurgedValues []schema.ArchivedValue `json:"purged_values"`
+		}{before, res.Purged}
+	}
+	if !s.record(c, audit.ActionDelete, audit.TargetField, before.ID, recorded, nil) {
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// previewFieldDelete says what deleting a field would take with it, and signs
+// the confirmation for exactly that. It refuses in the same words the delete
+// would.
+func (s *Server) previewFieldDelete(c *gin.Context) {
+	preview, res, err := s.schema.PreviewFieldDelete(c.Request.Context(), c.Param("id"))
+	if failFieldDelete(c, res, err) {
+		return
+	}
+	c.JSON(http.StatusOK, preview)
+}
+
+// failFieldDelete answers a refused field delete, or reports that there was
+// nothing to refuse.
+func failFieldDelete(c *gin.Context, res schema.FieldDeleteResult, err error) bool {
 	switch {
+	case err == nil:
+		return false
 	case errors.Is(err, schema.ErrFieldReferenced):
 		c.AbortWithStatusJSON(http.StatusConflict, gin.H{
 			"error": gin.H{
 				"code":      CodeReferenceBlocked,
 				"message":   userText(c, err),
-				"referrers": referrers,
+				"referrers": res.Referrers,
 			},
 		})
-		return
-	case errors.Is(err, schema.ErrFieldInUse):
+	case errors.Is(err, schema.ErrFieldInUse), errors.Is(err, schema.ErrFieldArchivedAmbiguous):
 		c.AbortWithStatusJSON(http.StatusConflict, gin.H{
 			"error": gin.H{
 				"code":     CodeReferenceBlocked,
 				"message":  userText(c, err),
-				"blockers": blockers,
-				"total":    total,
+				"blockers": res.Blockers,
+				"total":    res.Total,
 			},
 		})
-		return
-	case err != nil:
+	default:
 		FailErr(c, err)
-		return
 	}
-
-	if !s.record(c, audit.ActionDelete, audit.TargetField, before.ID, before, nil) {
-		return
-	}
-	c.Status(http.StatusNoContent)
+	return true
 }
 
 // unbindField detaches an information item from one category.

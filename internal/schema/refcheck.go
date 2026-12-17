@@ -2,7 +2,6 @@ package schema
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,7 +9,6 @@ import (
 	"github.com/klskk23/nexus-assets/internal/compute"
 	"github.com/klskk23/nexus-assets/internal/i18n"
 	"github.com/klskk23/nexus-assets/internal/model"
-	"github.com/klskk23/nexus-assets/internal/store"
 )
 
 // ErrFieldReferenced blocks deleting a field something still reads.
@@ -116,109 +114,3 @@ type Blocker struct {
 }
 
 const blockerLimit = 5
-
-// assetsUsing includes ambiguous archived values even when no binding remains.
-// A value can be excluded only when another effective definition owns its key.
-func assetsUsing(ctx context.Context, q store.Querier, snapshot *SchemaSnapshot, f model.FieldDefinition) ([]Blocker, int, error) {
-	rows, err := q.QueryContext(ctx, `SELECT a.id,a.category_id,coalesce(a.model_id,''),a.attrs,coalesce(c.display_key,'')
- FROM assets a JOIN categories c ON c.id=a.category_id
- WHERE coalesce(trim(json_extract(a.attrs,'$.' || ?)),'') <> '' ORDER BY a.created_at,a.id`, f.Key)
-	if err != nil {
-		return nil, 0, fmt.Errorf("load field values: %w", err)
-	}
-	defer rows.Close()
-	var out []Blocker
-	total := 0
-	for rows.Next() {
-		var id, categoryID, modelID, raw, displayKey string
-		if err := rows.Scan(&id, &categoryID, &modelID, &raw, &displayKey); err != nil {
-			return nil, 0, err
-		}
-		owned, err := snapshot.valueOwnedByOther(f, categoryID, modelID)
-		if err != nil {
-			return nil, 0, err
-		}
-		if owned {
-			continue
-		}
-		total++
-		if len(out) >= blockerLimit {
-			continue
-		}
-		attrs, err := store.UnmarshalJSONMap(raw)
-		if err != nil {
-			return nil, 0, err
-		}
-		out = append(out, Blocker{AssetID: id, Name: model.AssetDisplayName(id, attrs, displayKey)})
-	}
-	return out, total, rows.Err()
-}
-
-func (s *SchemaSnapshot) valueOwnedByOther(f model.FieldDefinition, categoryID, modelID string) (bool, error) {
-	cat, err := s.Category(categoryID)
-	if err != nil {
-		return false, err
-	}
-	fields, err := s.FieldsForAsset(cat.Path, modelID)
-	if err != nil {
-		return false, err
-	}
-	for _, effective := range fields {
-		if effective.Key == f.Key {
-			return effective.ID != f.ID, nil
-		}
-	}
-	return false, nil
-}
-
-// DeleteField checks references and retained values in the same write snapshot
-// that removes the definition. Archived values cannot race a pre-transaction guard.
-func (s *Store) DeleteField(ctx context.Context, id string) ([]Referrer, []Blocker, int, error) {
-	var refs []Referrer
-	var blockers []Blocker
-	var total int
-	err := s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		snapshot, err := LoadSchemaSnapshot(ctx, tx)
-		if err != nil {
-			return err
-		}
-		f, ok := snapshot.fields[id]
-		if !ok {
-			return ErrNotFound
-		}
-		refs, err = snapshot.referrersOf(id, f.Key)
-		if err != nil {
-			return err
-		}
-		reach, err := snapshot.FieldReach(id)
-		if err != nil {
-			return err
-		}
-		for _, catID := range reach.CategoryIDs {
-			c := snapshot.categories[catID]
-			if c.DisplayKey == f.Key {
-				refs = append(refs, Referrer{Kind: "display_key", ID: c.ID, Label: c.Name})
-			}
-		}
-		if len(refs) > 0 {
-			names := make([]any, 0, len(refs))
-			for _, r := range refs {
-				names = append(names, r.Message())
-			}
-			return i18n.Wrap(ErrFieldReferenced, i18n.KeyFieldReferenced, i18n.Join(i18n.KeyListSeparator, names...), f.Label)
-		}
-		blockers, total, err = assetsUsing(ctx, tx, snapshot, f)
-		if err != nil {
-			return err
-		}
-		if total > 0 {
-			var partial any = ""
-			if len(blockers) < total {
-				partial = i18n.M(i18n.KeyListTruncated, len(blockers))
-			}
-			return i18n.Wrap(ErrFieldInUse, i18n.KeyFieldInUseByAssets, total, f.Label, partial)
-		}
-		return s.deleteFieldTx(ctx, tx, id, f.Key)
-	})
-	return refs, blockers, total, err
-}

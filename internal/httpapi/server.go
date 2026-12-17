@@ -109,6 +109,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/fields", need(authz.SchemaManage), s.createField)
 	authed.PATCH("/fields/:id", need(authz.SchemaManage), s.patchField)
 	authed.DELETE("/fields/:id", need(authz.SchemaManage), s.deleteField)
+	authed.POST("/fields/:id/delete-preview", s.previewFieldDelete)
 	authed.POST("/categories/:id/bindings", need(authz.SchemaManage), s.bindField)
 	authed.DELETE("/categories/:id/bindings/:field_id", need(authz.SchemaManage), s.unbindField)
 	authed.POST("/categories/:id/bindings/:field_id/unbind-preview", s.previewUnbindField)
