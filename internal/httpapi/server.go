@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -58,10 +59,20 @@ func NewServer(cfg *config.Config, db *store.Store, issuer *auth.Issuer, users *
 		printer: printing.New(cfg.PrinterURL), webFS: webFS, logins: auth.NewLoginLimiter()}
 }
 
+// trustedProxies are the addresses whose X-Forwarded-For is believed.
+var trustedProxies = []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}
+
 // Router builds the gin engine.
 func (s *Server) Router() *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())
+	// Forwarding headers are believed only from where a reverse proxy sits:
+	// loopback and the private ranges a container network uses. gin trusts
+	// every address by default, which let a client connecting directly name
+	// any source it liked -- and the sign-in limit counts by source.
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
+		panic(fmt.Sprintf("trusted proxies: %v", err))
+	}
 
 	api := r.Group("/api")
 	// Read by a container runtime and a reverse proxy, neither of which holds
