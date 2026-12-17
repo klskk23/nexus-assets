@@ -10,6 +10,7 @@ import (
 
 	"github.com/klskk23/nexus-assets/internal/audit"
 	"github.com/klskk23/nexus-assets/internal/auth"
+	"github.com/klskk23/nexus-assets/internal/authz"
 	"github.com/klskk23/nexus-assets/internal/model"
 )
 
@@ -47,8 +48,20 @@ func (s *Server) createUser(c *gin.Context) {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
 	}
-	if _, err := s.roles.Get(c.Request.Context(), req.RoleID); err != nil {
+	// Creating an account binds it to a role, and binding a role is
+	// role.manage's (013); binding the administrator role is an
+	// administrator's (decision 234).
+	if !auth.Permissions(c).Can(authz.RoleManage) {
+		forbid(c, authz.RoleManage)
+		return
+	}
+	admin, err := s.isAdminRole(c, req.RoleID)
+	if err != nil {
 		FailErr(c, err)
+		return
+	}
+	if admin && !auth.Permissions(c).Admin() {
+		forbidAdminOnly(c)
 		return
 	}
 	out, err := s.users.Create(c.Request.Context(), auth.CreateInput{
@@ -86,6 +99,9 @@ func (s *Server) patchUser(c *gin.Context) {
 	before, err := s.users.Get(ctx, id)
 	if err != nil {
 		FailErr(c, err)
+		return
+	}
+	if s.refuseAdminTarget(c, id) {
 		return
 	}
 	// Refused before anything is written (decision 247): the disable used to
@@ -149,7 +165,16 @@ func (s *Server) resetPassword(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	id := c.Param("id")
-	before, _ := s.users.Get(ctx, id)
+	before, err := s.users.Get(ctx, id)
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	// Resetting an administrator's password and signing in with it was the
+	// shortest way from user.manage to administrator (decision 234).
+	if s.refuseAdminTarget(c, id) {
+		return
+	}
 
 	if err := s.users.ResetPassword(ctx, id, req.Password); err != nil {
 		FailErr(c, err)

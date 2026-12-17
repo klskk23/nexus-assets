@@ -144,9 +144,10 @@ func TestNobodyCanBeLeftInCharge(t *testing.T) {
 	t.Run("the last administrator cannot be demoted", func(t *testing.T) {
 		h := newHarness(t)
 
-		// Somebody who can assign roles without being an administrator --
-		// otherwise the only account able to demote the last administrator is
-		// that administrator, and the self-demote guard answers first.
+		// Somebody who can assign roles without being an administrator. Since
+		// decision 234 they are refused before the last-administrator guard
+		// is reached -- only an administrator acts on an administrator -- and
+		// that guard is covered in internal/auth, where nothing answers first.
 		rec := h.post(t, "/api/roles", `{"name":"人事","permissions":["role.manage"]}`)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create role: %s", rec.Body.String())
@@ -161,11 +162,11 @@ func TestNobodyCanBeLeftInCharge(t *testing.T) {
 
 		rec = h.doAs(t, hr, http.MethodPatch, "/api/users/"+h.userID+"/role",
 			`{"role_id":"`+authz.UserRoleID+`"}`)
-		if rec.Code != http.StatusConflict {
+		if rec.Code != http.StatusForbidden {
 			t.Fatalf("expected a refusal, got %d: %s", rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), "至少") {
-			t.Errorf("refused for the wrong reason: %s", rec.Body.String())
+		if u, _ := h.users.Get(h.ctx, h.userID); u.RoleID != authz.AdminRoleID {
+			t.Errorf("the administrator was demoted to %s", u.RoleID)
 		}
 	})
 

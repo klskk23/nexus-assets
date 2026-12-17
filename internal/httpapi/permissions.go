@@ -69,3 +69,47 @@ var permissionNames = map[authz.Permission]string{
 	authz.TransferAudit:      i18n.KeyPermTransferAudit,
 	authz.RoleManage:         i18n.KeyPermRoleManage,
 }
+
+// Decision 234: only an administrator acts on administrators.
+//
+// Not a nineteenth switch. A switch answers "may this person do X", and the
+// answer here does not depend on who was granted what: user.manage and
+// role.manage each used to be enough to make somebody an administrator, which
+// made both of them administrator in all but name.
+
+// forbidAdminOnly answers a non-administrator's attempt on an administrator.
+func forbidAdminOnly(c *gin.Context) {
+	Fail(c, http.StatusForbidden, CodeForbidden, i18n.M(i18n.KeyAdminOnly).In(LangOf(c)), nil)
+}
+
+// refuseAdminTarget answers, and reports true, when a caller who is not an
+// administrator acts on an account that is one.
+func (s *Server) refuseAdminTarget(c *gin.Context, userID string) bool {
+	if auth.Permissions(c).Admin() {
+		return false
+	}
+	u, err := s.users.Get(c.Request.Context(), userID)
+	if err != nil {
+		FailErr(c, err)
+		return true
+	}
+	admin, err := s.isAdminRole(c, u.RoleID)
+	if err != nil {
+		FailErr(c, err)
+		return true
+	}
+	if admin {
+		forbidAdminOnly(c)
+		return true
+	}
+	return false
+}
+
+// isAdminRole reports whether a role is the administrator one.
+func (s *Server) isAdminRole(c *gin.Context, roleID string) (bool, error) {
+	r, err := s.roles.Get(c.Request.Context(), roleID)
+	if err != nil {
+		return false, err
+	}
+	return r.IsAdmin, nil
+}

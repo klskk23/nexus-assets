@@ -75,7 +75,17 @@ func (s *Server) patchRole(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	before, _ := s.roles.Get(ctx, c.Param("id"))
+	before, err := s.roles.Get(ctx, c.Param("id"))
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	// Nobody widens their own role (decision 234): role.manage could give the
+	// role it sits on every switch there is.
+	if me, _ := auth.CurrentUser(c); !auth.Permissions(c).Admin() && me.RoleID == before.ID {
+		Fail(c, http.StatusForbidden, CodeForbidden, i18n.M(i18n.KeyOwnRole).In(LangOf(c)), nil)
+		return
+	}
 
 	out, err := s.roles.Update(ctx, c.Param("id"),
 		authz.UpdateInput{Name: req.Name, Permissions: req.Permissions})
@@ -119,14 +129,28 @@ func (s *Server) setUserRole(c *gin.Context) {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
 	}
-	if _, err := s.roles.Get(c.Request.Context(), req.RoleID); err != nil {
+	ctx := c.Request.Context()
+	before, err := s.users.Get(ctx, c.Param("id"))
+	if err != nil {
 		FailErr(c, err)
+		return
+	}
+	// Neither away from the administrator role nor onto it, unless an
+	// administrator is asking (decision 234).
+	if s.refuseAdminTarget(c, before.ID) {
+		return
+	}
+	admin, err := s.isAdminRole(c, req.RoleID)
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	if admin && !auth.Permissions(c).Admin() {
+		forbidAdminOnly(c)
 		return
 	}
 
 	actor, _ := auth.CurrentUser(c)
-	ctx := c.Request.Context()
-	before, _ := s.users.Get(ctx, c.Param("id"))
 
 	out, err := s.users.SetRole(ctx, c.Param("id"), req.RoleID, actor.ID)
 	if err != nil {
