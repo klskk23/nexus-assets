@@ -115,6 +115,7 @@ var refusals = []struct {
 	answer   refusal
 }{
 	{asset.ErrVersionConflict, refusal{http.StatusConflict, CodeVersionConflict, i18n.KeyVersionConflict, ""}},
+	{asset.ErrTooMany, refusal{http.StatusUnprocessableEntity, CodeValidationFailed, "", ""}},
 	{asset.ErrSchemaStale, refusal{http.StatusConflict, CodeSchemaStale, i18n.KeySchemaStale, ""}},
 
 	{asset.ErrNotFound, refusal{http.StatusNotFound, CodeNotFound, i18n.KeyNotFound, ""}},

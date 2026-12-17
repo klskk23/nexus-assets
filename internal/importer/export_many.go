@@ -34,10 +34,11 @@ func (s *Service) ExportSelected(ctx context.Context, lang i18n.Lang, ids []stri
 		return nil, i18n.Wrap(ErrExportNeedsCategory, i18n.KeyExportNeedCat)
 	}
 
-	res, err := s.assets.List(ctx, asset.ListFilter{IDs: ids, Limit: len(ids)})
+	items, err := s.assets.ListAll(ctx, asset.ListFilter{IDs: ids}, exportLimit)
 	if err != nil {
 		return nil, err
 	}
+	res := asset.ListResult{Items: items}
 
 	// Grouped in the order the categories first appear, so the files come out
 	// in the order the list read.

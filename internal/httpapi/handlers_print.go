@@ -59,6 +59,12 @@ func (s *Server) printAssets(c *gin.Context) {
 		return
 	}
 
+	// One request prints at most one list page of labels (decision 244). More
+	// used to be cut to the first 200 without a word, the dry run included.
+	if len(req.IDs) > printLimit {
+		FailMsg(c, http.StatusUnprocessableEntity, CodeValidationFailed, i18n.KeyTooManyAtOnce, len(req.IDs), printLimit)
+		return
+	}
 	assets, err := s.assets.List(c.Request.Context(), asset.ListFilter{IDs: req.IDs, Limit: len(req.IDs)})
 	if err != nil {
 		FailErr(c, err)
@@ -273,6 +279,10 @@ func (s *Server) printingAvailable(c *gin.Context) {
 }
 
 // printAssetsRequest is what the page asks for.
+// printLimit is the most labels one print request sends: the list query's
+// page size, which every step below reads through.
+const printLimit = 200
+
 type printAssetsRequest struct {
 	IDs []string `json:"ids" binding:"required"`
 	// Copies applies to every label in the request; the service caps it.

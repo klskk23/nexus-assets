@@ -39,13 +39,11 @@ func (s *Service) Export(ctx context.Context, lang i18n.Lang, f asset.ListFilter
 	if f.CategoryID == "" {
 		return nil, i18n.Wrap(ErrExportNeedsCategory, i18n.KeyExportNeedCat)
 	}
-	f.Offset = 0
-	f.Limit = exportLimit
-
-	res, err := s.assets.List(ctx, f)
+	items, err := s.assets.ListAll(ctx, f, exportLimit)
 	if err != nil {
 		return nil, err
 	}
+	res := asset.ListResult{Items: items, Total: len(items)}
 
 	snapshot, err := s.schema.Snapshot(ctx)
 	if err != nil {

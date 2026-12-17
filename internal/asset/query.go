@@ -101,6 +101,38 @@ func (s *Service) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	return res, err
 }
 
+// ErrTooMany refuses a request for more devices than one operation takes.
+var ErrTooMany = errors.New("too many devices for one operation")
+
+// ListAll returns every device the filter matches, not one page of them
+// (decision 244). Export and printing used to call List, whose page is capped
+// at 200 by constitution principle IV, and silently produced 200 rows of a
+// longer list. Past max it refuses with both numbers rather than truncating:
+// a stocktake file that is short without knowing it is worse than none.
+//
+// The pages are read in one read transaction, so they agree with each other.
+func (s *Service) ListAll(ctx context.Context, f ListFilter, max int) ([]model.Asset, error) {
+	var out []model.Asset
+	err := s.db.ReadTx(ctx, func(ctx context.Context, q store.Querier) error {
+		f.Offset, f.Limit = 0, maxLimit
+		for {
+			page, err := s.listSnapshot(ctx, q, f)
+			if err != nil {
+				return err
+			}
+			if page.Total > max {
+				return i18n.Wrap(ErrTooMany, i18n.KeyTooManyAtOnce, page.Total, max)
+			}
+			out = append(out, page.Items...)
+			if len(page.Items) == 0 || len(out) >= page.Total {
+				return nil
+			}
+			f.Offset += len(page.Items)
+		}
+	})
+	return out, err
+}
+
 func (s *Service) listSnapshot(ctx context.Context, q store.Querier, f ListFilter) (ListResult, error) {
 	var res ListResult
 	if f.Limit <= 0 {

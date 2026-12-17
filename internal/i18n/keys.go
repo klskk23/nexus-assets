@@ -56,6 +56,7 @@ const (
 	KeyTimeShape              = "req.time_invalid"
 	KeyImportNeedCat          = "req.import_needs_category"
 	KeyExportNeedCat          = "req.export_needs_category"
+	KeyTooManyAtOnce          = "req.too_many_at_once"
 	KeyImportNeedFile         = "req.import_needs_file"
 	KeyStatusUnknown          = "req.status_unknown"
 	KeyHolderUnknown          = "req.holder_unknown"
