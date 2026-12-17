@@ -167,8 +167,13 @@ func categoryPreviewResponse(c *gin.Context, preview schema.CategoryPreview) gin
 
 // Pagination only projects a response. The complete domain plan stays intact.
 func inheritancePage[T any](c *gin.Context, prefix string, items []T) Page[T] {
-	offset, _ := strconv.Atoi(c.Query(prefix + "_offset"))
-	limit, _ := strconv.Atoi(c.Query(prefix + "_limit"))
+	var offset, limit int
+	if v, err := strconv.Atoi(c.Query(prefix + "_offset")); err == nil {
+		offset = v
+	}
+	if v, err := strconv.Atoi(c.Query(prefix + "_limit")); err == nil {
+		limit = v
+	}
 	if limit <= 0 {
 		limit = DefaultLimit
 	}

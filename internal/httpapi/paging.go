@@ -23,11 +23,17 @@ const (
 // Paging reads offset and limit, clamping rather than rejecting so a stale
 // bookmark never fails the whole page.
 func Paging(c *gin.Context) (offset, limit int) {
-	offset, _ = strconv.Atoi(c.Query("offset"))
+	// An unreadable number reads as absent: a stale bookmark gets the first
+	// page rather than an error.
+	if v, err := strconv.Atoi(c.Query("offset")); err == nil {
+		offset = v
+	}
 	if offset < 0 {
 		offset = 0
 	}
-	limit, _ = strconv.Atoi(c.Query("limit"))
+	if v, err := strconv.Atoi(c.Query("limit")); err == nil {
+		limit = v
+	}
 	if limit <= 0 {
 		limit = DefaultLimit
 	}

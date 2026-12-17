@@ -225,7 +225,11 @@ func (s *Store) Disable(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -246,7 +250,11 @@ func (s *Store) Enable(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -270,7 +278,11 @@ func (s *Store) Rename(ctx context.Context, id, name string) error {
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil

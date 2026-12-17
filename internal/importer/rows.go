@@ -150,7 +150,8 @@ func renderValue(v any, t model.FieldType, lang i18n.Lang) string {
 	case model.FieldBoolean:
 		b, ok := v.(bool)
 		if !ok {
-			b, _ = strconv.ParseBool(fmt.Sprintf("%v", v))
+			parsed, err := strconv.ParseBool(fmt.Sprintf("%v", v))
+			b = err == nil && parsed
 		}
 		if b {
 			return i18n.M(i18n.KeyYes).In(lang)

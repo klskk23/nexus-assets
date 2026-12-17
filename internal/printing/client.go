@@ -243,7 +243,11 @@ func (c *Client) fetch(ctx context.Context, method, path string, body []byte, la
 			Code string `json:"code"`
 			What string `json:"what"`
 		}
-		_ = json.Unmarshal(raw, &e)
+		// The body is the service's own refusal when it is JSON; when it is
+		// not (a proxy's 502 page), there are no words to relay.
+		if json.Unmarshal(raw, &e) != nil {
+			e.Code, e.What = "", ""
+		}
 		return nil, &Rejection{Status: res.StatusCode, Code: e.Code, Message: e.What}
 	}
 	return raw, nil
@@ -284,7 +288,11 @@ func (c *Client) do(req *http.Request) (Job, error) {
 			Code string `json:"code"`
 			What string `json:"what"`
 		}
-		_ = json.Unmarshal(raw, &e)
+		// The body is the service's own refusal when it is JSON; when it is
+		// not (a proxy's 502 page), there are no words to relay.
+		if json.Unmarshal(raw, &e) != nil {
+			e.Code, e.What = "", ""
+		}
 		return job, &Rejection{Status: res.StatusCode, Code: e.Code, Message: e.What}
 	}
 	if err := json.Unmarshal(raw, &job); err != nil {

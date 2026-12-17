@@ -156,12 +156,34 @@ type assetWriteRequest struct {
 	HomeOwnerID    json.RawMessage `json:"home_owner_id"`
 }
 
+// homeShapeOK reports whether each home field present is null or a string.
+// Anything else used to unmarshal into nothing and read as "clear the home".
+func (r assetWriteRequest) homeShapeOK() bool {
+	for _, raw := range []json.RawMessage{r.HomeHolderType, r.HomeHolderID, r.HomeOwnerID} {
+		if len(raw) == 0 {
+			continue
+		}
+		var s *string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// rawString is a checked home field: nil for absent or null.
+func rawString(raw json.RawMessage) *string {
+	var s *string
+	if len(raw) > 0 && json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	return s
+}
+
 // home reads the tri-state home fields off a write request.
 func (r assetWriteRequest) home() (holder *model.Holder, owner *string, clear bool) {
-	var ht, hid, oid *string
-	_ = json.Unmarshal(r.HomeHolderType, &ht)
-	_ = json.Unmarshal(r.HomeHolderID, &hid)
-	_ = json.Unmarshal(r.HomeOwnerID, &oid)
+	// Shapes were checked by homeShapeOK; what is left is null or a string.
+	ht, hid, oid := rawString(r.HomeHolderType), rawString(r.HomeHolderID), rawString(r.HomeOwnerID)
 
 	// An explicit null on the holder is what "no home" means; the owner
 	// follows it, since answering "who" without "where" is not a home.
@@ -192,7 +214,7 @@ func (r assetWriteRequest) toInput(id, actorID string) asset.SaveInput {
 
 func (s *Server) createAsset(c *gin.Context) {
 	var req assetWriteRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil || !req.homeShapeOK() {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
 	}
@@ -207,7 +229,7 @@ func (s *Server) createAsset(c *gin.Context) {
 
 func (s *Server) patchAsset(c *gin.Context) {
 	var req assetWriteRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil || !req.homeShapeOK() {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyBadRequest)
 		return
 	}

@@ -200,7 +200,11 @@ func (s *Store) UnbindModel(ctx context.Context, modelID, fieldID string) error 
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil

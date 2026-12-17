@@ -125,7 +125,11 @@ func (s *Store) RenameVendor(ctx context.Context, id, name string) (model.Vendor
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -147,15 +151,22 @@ func (s *Store) DeleteVendor(ctx context.Context, id string) (int, error) {
 		return 0, fmt.Errorf("count models of vendor: %w", err)
 	}
 	if used > 0 {
-		v, _ := s.GetVendor(ctx, id)
-		return used, i18n.Wrap(ErrVendorInUse, i18n.KeyVendorInUse, used, v.Name)
+		name := id
+		if v, err := s.GetVendor(ctx, id); err == nil {
+			name = v.Name
+		}
+		return used, i18n.Wrap(ErrVendorInUse, i18n.KeyVendorInUse, used, name)
 	}
 	err := s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM vendors WHERE id = ?`, id)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil
@@ -344,7 +355,11 @@ func (s *Store) UnbindVendor(ctx context.Context, vendorID, fieldID string) erro
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return ErrNotFound
 		}
 		return nil

@@ -69,7 +69,11 @@ func (s *Server) patchCategory(c *gin.Context) {
 		ParentID: draft.ParentID, InheritedFieldIDs: draft.InheritedFieldIDs, ConfirmationToken: draft.ConfirmationToken,
 	}
 
-	before, _ := s.schema.GetCategory(c.Request.Context(), c.Param("id"))
+	before, err := s.schema.GetCategory(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
 
 	out, err := s.schema.UpdateCategory(c.Request.Context(), c.Param("id"), in)
 	if err != nil {
@@ -273,7 +277,11 @@ func (s *Server) patchField(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	before, _ := s.schema.GetField(ctx, c.Param("id"))
+	before, err := s.schema.GetField(ctx, c.Param("id"))
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
 
 	out, err := s.schema.UpdateField(ctx, c.Param("id"), schema.UpdateFieldInput{
 		Label: req.Label, Options: req.Options, Required: req.Required,

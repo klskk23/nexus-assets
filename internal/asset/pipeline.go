@@ -304,7 +304,11 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, prep Prepared) (model
 			if err != nil {
 				return out, err
 			}
-			if n, _ := res.RowsAffected(); n == 0 {
+			n, err := res.RowsAffected()
+			if err != nil {
+				return out, err
+			}
+			if n == 0 {
 				return out, ErrVersionConflict
 			}
 			out = model.Asset{
