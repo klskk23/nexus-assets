@@ -31,8 +31,7 @@ func (s *Server) oidcStart(c *gin.Context) {
 		FailErr(c, err)
 		return
 	}
-	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(stateCookie, state, 600, "/", "", c.Request.TLS != nil, true)
+	setStateCookie(c, state, 600)
 	c.Redirect(http.StatusFound, s.oidc.AuthCodeURL(state))
 }
 
@@ -48,7 +47,7 @@ func (s *Server) oidcCallback(c *gin.Context) {
 		FailMsg(c, http.StatusBadRequest, CodeValidationFailed, i18n.KeyOIDCStateMismatch)
 		return
 	}
-	c.SetCookie(stateCookie, "", -1, "/", "", c.Request.TLS != nil, true)
+	setStateCookie(c, "", -1)
 
 	ctx := c.Request.Context()
 	claims, err := s.oidc.Exchange(ctx, c.Query("code"))
@@ -109,4 +108,10 @@ func (s *Server) oidcCallback(c *gin.Context) {
 func (s *Server) invited(ctx context.Context, email string) bool {
 	u, err := s.users.ByEmail(ctx, email)
 	return err == nil && u.Status == model.UserActive
+}
+
+// setStateCookie plants or clears the OIDC state cookie.
+func setStateCookie(c *gin.Context, value string, maxAge int) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(stateCookie, value, maxAge, "/", "", c.Request.TLS != nil, true)
 }
