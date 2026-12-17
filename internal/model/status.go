@@ -1,6 +1,22 @@
 package model
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// The refusals a write that names a status or a holder can meet. They are
+// sentinels so the HTTP edge can tell them apart without reading the words.
+var (
+	// ErrUnknownStatus: the status is not one of the configured ones.
+	ErrUnknownStatus = errors.New("unknown status")
+	// ErrIllegalTransition: both statuses exist but the move between them is
+	// not allowed.
+	ErrIllegalTransition = errors.New("illegal status transition")
+	// ErrUnknownHolder: the holder type is not one there is, or the entity or
+	// account it names does not exist (decision 242).
+	ErrUnknownHolder = errors.New("unknown holder")
+)
 
 // legalTransitions is the status machine defined in data-model.md section 3.
 //
