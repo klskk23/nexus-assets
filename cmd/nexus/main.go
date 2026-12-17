@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net/http"
 	"os"
+	"time"
 
 	"github.com/klskk23/nexus-assets/internal/asset"
 	"github.com/klskk23/nexus-assets/internal/audit"
@@ -130,10 +132,13 @@ func setup(ctx context.Context) (*app, error) {
 	return a, nil
 }
 
-func (a *app) serve() error {
+// handler assembles the whole HTTP surface exactly as the server runs it.
+// The end-to-end tests mount this same value, so what they exercise is the
+// production wiring and not a test harness that resembles it.
+func (a *app) handler() (http.Handler, error) {
 	webFS, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
-		return fmt.Errorf("mount embedded frontend: %w", err)
+		return nil, fmt.Errorf("mount embedded frontend: %w", err)
 	}
 	issuer := auth.NewIssuer(a.cfg.JWTSecret, a.cfg.JWTTTL)
 
@@ -141,7 +146,7 @@ func (a *app) serve() error {
 	oidcFlow, err := auth.NewOIDC(context.Background(), a.cfg.OIDCIssuer,
 		a.cfg.OIDCClientID, a.cfg.OIDCClientSecret, a.cfg.OIDCRedirectURL, checker)
 	if err != nil {
-		return fmt.Errorf("configure Google sign-in: %w", err)
+		return nil, fmt.Errorf("configure Google sign-in: %w", err)
 	}
 	if oidcFlow == nil {
 		log.Print("Google sign-in is not configured; local accounts only")
@@ -153,7 +158,36 @@ func (a *app) serve() error {
 
 	srv := httpapi.NewServer(a.cfg, a.db, issuer, a.users, a.schema, a.holders, a.assets,
 		a.transfers, a.importer, a.audit, oidcFlow, sessions, keys, roles, webFS)
+	return srv.Router(), nil
+}
 
+// Server timeouts (decision 239). gin's Run is a bare ListenAndServe with
+// none, so one client that opens a connection and trickles its headers holds
+// a goroutine and a file descriptor for as long as it likes.
+//
+// The read and write bounds are generous on purpose: an import uploads a file
+// and an export streams up to ten thousand rows, and both are legitimate
+// requests that take a while on a slow link.
+const (
+	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 5 * time.Minute
+	writeTimeout      = 5 * time.Minute
+	idleTimeout       = 2 * time.Minute
+)
+
+func (a *app) serve() error {
+	h, err := a.handler()
+	if err != nil {
+		return err
+	}
+	server := &http.Server{
+		Addr:              a.cfg.Addr,
+		Handler:           h,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+	}
 	log.Printf("nexus %s listening on %s (database %s)", version, a.cfg.Addr, a.cfg.DBPath)
-	return srv.Router().Run(a.cfg.Addr)
+	return server.ListenAndServe()
 }
