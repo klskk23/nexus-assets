@@ -2,6 +2,7 @@ package asset
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -132,7 +133,9 @@ func validateText(f model.BoundField, s string) (any, error) {
 // validateNumber parses the value and holds it to the field's bounds.
 func validateNumber(f model.BoundField, s string) (any, error) {
 	n, err := strconv.ParseFloat(s, 64)
-	if err != nil {
+	// NaN and the infinities parse, slip past every min/max comparison, and
+	// then cannot be encoded as JSON (decision 246).
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 		return nil, i18n.M(i18n.KeyFieldNotNumber)
 	}
 	if f.Options.Min != nil && n < *f.Options.Min {

@@ -5,6 +5,7 @@ package compute
 import (
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/expr-lang/expr"
@@ -22,7 +23,7 @@ func Functions() []expr.Option {
 	return []expr.Option{
 		fn("hex2dec", func(p ...any) (any, error) { return hex2dec(p[0]) }),
 		fn("dec2hex", func(p ...any) (any, error) { return dec2hex(p[0]) }),
-		fn("pad", func(p ...any) (any, error) { return pad(p[0], toInt(p[1])), nil }),
+		fn("pad", func(p ...any) (any, error) { return pad(p[0], toInt(p[1])) }),
 		fn("trunc", func(p ...any) (any, error) { return trunc(p[0], toInt(p[1])), nil }),
 		fn("slice", func(p ...any) (any, error) { return slice(p[0], toInt(p[1]), toInt(p[2])) }),
 		fn("upper", func(p ...any) (any, error) { return strings.ToUpper(toString(p[0])), nil }),
@@ -44,6 +45,19 @@ func FunctionNames() []string {
 		"slice", "str", "trim", "trunc", "upper",
 	}
 }
+
+// functionArity is how many arguments each function needs, counting the
+// subject a pipe passes in. Parse refuses fewer (decision 246); expr only
+// noticed at run time, by which point the rule was bound and every save in
+// the category failed.
+var functionArity = map[string]int{
+	"hex2dec": 1, "dec2hex": 1, "pad": 2, "trunc": 2, "slice": 3,
+	"upper": 1, "lower": 1, "trim": 1, "replace": 3, "default": 2, "str": 1,
+}
+
+// maxOutputLen caps what pad can produce. An identifier is a few dozen
+// characters; a slip like pad(x, 1e9) is a gigabyte per save (decision 246).
+const maxOutputLen = 4096
 
 func fn(name string, f func(...any) (any, error)) expr.Option {
 	return expr.Function(name, f)
@@ -76,12 +90,15 @@ func dec2hex(v any) (string, error) {
 
 // pad left-pads with zeroes to width n. Values longer than n are returned
 // unchanged rather than truncated, so an identifier is never silently shortened.
-func pad(v any, n int) string {
+func pad(v any, n int) (string, error) {
 	s := toString(v)
 	if len(s) >= n {
-		return s
+		return s, nil
 	}
-	return strings.Repeat("0", n-len(s)) + s
+	if n > maxOutputLen {
+		return "", i18n.M(i18n.KeyFnTooLong, "pad", maxOutputLen)
+	}
+	return strings.Repeat("0", n-len(s)) + s, nil
 }
 
 // trunc keeps the first n characters.
@@ -118,6 +135,10 @@ func toString(v any) string {
 		return t
 	case fmt.Stringer:
 		return t.String()
+	case float64:
+		// Decimal, never fmt's exponent form (decision 243): an attrs number
+		// arrives as a float64, and 4500012345 would read 4.500012345e+09.
+		return strconv.FormatFloat(t, 'f', -1, 64)
 	default:
 		return fmt.Sprintf("%v", t)
 	}

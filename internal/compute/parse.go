@@ -88,6 +88,18 @@ func Parse(name, src string) (*Program, error) {
 	if g.err != nil {
 		return nil, named(name, g.err)
 	}
+	// Functions of ours that share a name with an expr builtin (upper, trim,
+	// replace...) parse as builtins, so both shapes are checked.
+	//
+	// Too few only. Too few always failed at run time, so refusing it here
+	// breaks no rule that works; an extra argument has always been ignored,
+	// and stored rules may rely on that (expr's own trim takes a second one),
+	// so refusing it would stop saves in a category that works today.
+	for _, call := range c.arity {
+		if want, ours := functionArity[call.name]; ours && call.got < want {
+			return nil, named(name, i18n.M(i18n.KeyExprArity, call.name, want, call.got))
+		}
+	}
 
 	opts := append(Functions(),
 		expr.Env(emptyEnv()),
@@ -108,9 +120,27 @@ func Parse(name, src string) (*Program, error) {
 // calleeScan marks the identifiers that sit in a call position, so the guard
 // can tell "no such function" from "no such context member" and say the one
 // that helps.
-type calleeScan struct{ set map[ast.Node]bool }
+type calleeScan struct {
+	set   map[ast.Node]bool
+	arity []arityCheck
+}
+
+// arityCheck is one call as written: the function and how many arguments it
+// was given, a piped subject included.
+type arityCheck struct {
+	name string
+	got  int
+}
 
 func (v *calleeScan) Visit(node *ast.Node) {
+	if call, ok := (*node).(*ast.CallNode); ok {
+		if id, ok := call.Callee.(*ast.IdentifierNode); ok {
+			v.arity = append(v.arity, arityCheck{id.Value, len(call.Arguments)})
+		}
+	}
+	if b, ok := (*node).(*ast.BuiltinNode); ok {
+		v.arity = append(v.arity, arityCheck{b.Name, len(b.Arguments)})
+	}
 	if call, ok := (*node).(*ast.CallNode); ok {
 		v.set[call.Callee] = true
 	}

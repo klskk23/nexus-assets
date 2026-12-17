@@ -14,14 +14,15 @@ func TestParseRefusesTheWrongNumberOfArguments(t *testing.T) {
 		`pad(attrs.mac)`,
 		`attrs.mac | pad()`,
 		`slice(attrs.mac, 1)`,
-		`hex2dec(attrs.mac, 16)`,
 		`repeat("0")`,
 	} {
 		if _, err := Parse("sn", src); err == nil {
 			t.Errorf("%s: should be refused when written", src)
 		}
 	}
-	for _, src := range []string{`attrs.mac | pad(16)`, `pad(attrs.mac, 16)`, `repeat("0", 3)`} {
+	// An extra argument has always been ignored, and stored rules may lean on
+	// that, so it still parses.
+	for _, src := range []string{`attrs.mac | pad(16)`, `pad(attrs.mac, 16)`, `repeat("0", 3)`, `trim(attrs.mac, "-")`} {
 		if _, err := Parse("sn", src); err != nil {
 			t.Errorf("%s: %v", src, err)
 		}

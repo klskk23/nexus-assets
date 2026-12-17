@@ -160,6 +160,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyExprNameOutright:   "字段必须写明名字：%s 读的是「某个值指向的字段」，没有任何检查能提前知道它读了什么",
 		KeyExprNoIteration:    "表达式里不能做遍历：编号规则是把若干字段算成一个值",
 		KeyExprNoSuchFunc:     "没有叫 %q 的函数。可用的是：%s",
+		KeyExprArity:          "%s 需要 %d 个参数，这里给了 %d 个",
 		KeyExprNotReadable:    "%q 不是表达式能读的东西。可读的是：id、attrs、category、model",
 		KeyExprBuiltinBlocked: "这里不能用 %q。可用的函数是：%s",
 		KeyExprNoValue:        "求值 %s：它读到的某个字段没有值",
@@ -169,6 +170,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyFnNotHex:           "hex2dec：%q 不是十六进制",
 		KeyFnNotDecimal:       "dec2hex：%q 不是十进制数",
 		KeyFnSliceRange:       "slice：区间 [%d,%d) 超出了长度为 %d 的值",
+		KeyFnTooLong:          "%s：结果不能超过 %d 个字符",
 
 		KeyModelNoVendor:   "（未填厂商）",
 		KeyVendorNeedsName: "厂商名称不能为空",
@@ -393,6 +395,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyExprNameOutright:   "A field has to be named outright: %s reads whichever field a value happens to point at, and nothing can know in advance what that is.",
 		KeyExprNoIteration:    "Expressions may not iterate: a numbering rule turns fields into one value.",
 		KeyExprNoSuchFunc:     "There is no function called %q. The ones you can use are: %s",
+		KeyExprArity:          "%s takes %d argument(s); this gives it %d.",
 		KeyExprNotReadable:    "%q is not something an expression can read. Available: id, attrs, category, model",
 		KeyExprBuiltinBlocked: "%q is not available here. The functions you can use are: %s",
 		KeyExprNoValue:        "Evaluating %s: a field it reads has no value.",
@@ -402,6 +405,7 @@ var catalogs = map[Lang]map[string]string{
 		KeyFnNotHex:           "hex2dec: %q is not hexadecimal",
 		KeyFnNotDecimal:       "dec2hex: %q is not a decimal number",
 		KeyFnSliceRange:       "slice: the range [%d,%d) is outside a value of length %d",
+		KeyFnTooLong:          "%s: the result cannot be longer than %d characters.",
 
 		KeyModelNoVendor:   "(no vendor)",
 		KeyVendorNeedsName: "A vendor needs a name.",

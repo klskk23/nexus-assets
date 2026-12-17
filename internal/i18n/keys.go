@@ -176,6 +176,7 @@ const (
 	KeyExprNameOutright   = "expr.name_outright"
 	KeyExprNoIteration    = "expr.no_iteration"
 	KeyExprNoSuchFunc     = "expr.no_such_function"
+	KeyExprArity          = "expr.arity"
 	KeyExprNotReadable    = "expr.not_readable"
 	KeyExprBuiltinBlocked = "expr.builtin_blocked"
 	KeyExprNoValue        = "expr.no_value"
@@ -185,6 +186,7 @@ const (
 	KeyFnNotHex           = "fn.not_hex"
 	KeyFnNotDecimal       = "fn.not_decimal"
 	KeyFnSliceRange       = "fn.slice_range"
+	KeyFnTooLong          = "fn.too_long"
 
 	// Product models.
 	KeyModelNoVendor   = "model.no_vendor"
