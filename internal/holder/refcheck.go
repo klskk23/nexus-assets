@@ -2,7 +2,6 @@ package holder
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/klskk23/nexus-assets/internal/i18n"
@@ -41,10 +40,14 @@ const blockerLimit = 5
 // path checks the destination exists, so the device landed on a holder with no
 // name and nothing was raised.
 func (s *Store) Blockers(ctx context.Context, entityID string) ([]Blocker, int, error) {
+	return blockers(ctx, s.db.ReadDB(), entityID)
+}
+
+func blockers(ctx context.Context, db store.Querier, entityID string) ([]Blocker, int, error) {
 	var out []Blocker
 	var total int
 
-	err := s.db.Read(ctx, func(ctx context.Context, db *sql.DB) error {
+	err := func() error {
 		if err := db.QueryRowContext(ctx, countBlockersSQL, entityID, entityID, entityID).Scan(&total); err != nil {
 			return fmt.Errorf("count blockers: %w", err)
 		}
@@ -69,7 +72,7 @@ func (s *Store) Blockers(ctx context.Context, entityID string) ([]Blocker, int, 
 			out = append(out, b)
 		}
 		return rows.Err()
-	})
+	}()
 	return out, total, err
 }
 

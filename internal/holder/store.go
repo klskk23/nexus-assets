@@ -209,8 +209,11 @@ type Usage struct {
 
 // Usage counts everything standing in the way of deleting one entity.
 func (s *Store) Usage(ctx context.Context, id string) (Usage, error) {
+	return usage(ctx, s.db.ReadDB(), id)
+}
+
+func usage(ctx context.Context, db store.Querier, id string) (Usage, error) {
 	var u Usage
-	db := s.db.ReadDB()
 	if err := db.QueryRowContext(ctx, countBlockersSQL, id, id, id).Scan(&u.Assets); err != nil {
 		return u, fmt.Errorf("count blocking assets: %w", err)
 	}
@@ -247,34 +250,39 @@ func (s *Store) Usage(ctx context.Context, id string) (Usage, error) {
 //
 // The default stock marker is refused separately: it moves, it does not vanish.
 func (s *Store) Delete(ctx context.Context, id string) (Usage, error) {
-	e, err := s.Get(ctx, id)
-	if err != nil {
-		return Usage{}, err
-	}
-	if e.IsDefaultStock {
-		return Usage{}, i18n.Wrap(ErrDefaultStockRequired, i18n.KeyHolderDefaultStockDel, e.Name)
-	}
-
-	usage, err := s.Usage(ctx, id)
-	if err != nil {
-		return usage, err
-	}
-	if usage.Assets > 0 {
-		blockers, total, err := s.Blockers(ctx, id)
-		if err != nil {
-			return usage, err
+	var u Usage
+	// One write transaction for the checks and the delete (decision 242). On
+	// the read pool, the checks answered for a moment that a transfer could
+	// end before the delete began, and the device it moved here was left on a
+	// holder that no longer existed.
+	err := s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		e, err := scan(tx.QueryRowContext(ctx, `SELECT `+cols+` FROM holder_entities WHERE id = ?`, id))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
 		}
-		return usage, describeBlockers(e.Name, blockers, total)
-	}
-	if usage.Children > 0 {
-		return usage, i18n.Wrap(ErrHasChildren, i18n.KeyHolderHasChildren, e.Name, usage.Children)
-	}
-
-	err = s.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM holder_entities WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if e.IsDefaultStock {
+			return i18n.Wrap(ErrDefaultStockRequired, i18n.KeyHolderDefaultStockDel, e.Name)
+		}
+		if u, err = usage(ctx, tx, id); err != nil {
+			return err
+		}
+		if u.Assets > 0 {
+			blockers, total, err := blockers(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			return describeBlockers(e.Name, blockers, total)
+		}
+		if u.Children > 0 {
+			return i18n.Wrap(ErrHasChildren, i18n.KeyHolderHasChildren, e.Name, u.Children)
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM holder_entities WHERE id = ?`, id)
 		return err
 	})
-	return usage, err
+	return u, err
 }
 
 // UpdateInput carries the editable parts of a holder entity.
