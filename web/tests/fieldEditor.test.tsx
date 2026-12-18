@@ -20,7 +20,9 @@ vi.mock("@/lib/api", async () => {
       get: (p: string) => get(p),
       post: (p: string, b: unknown) => post(p, b),
       patch: (p: string, b: unknown) => patch(p, b),
-      del: (p: string) => del(p),
+      // The body is passed on only when there is one, so a plain DELETE is
+      // still asserted as just its path.
+      del: (p: string, b?: unknown) => (b === undefined ? del(p) : del(p, b)),
     },
   }
 })
@@ -190,9 +192,10 @@ describe("FieldEditor", () => {
   })
 
   // Configuration standing in the way: the fix is to edit that configuration,
-  // so the refusal names it.
+  // so the refusal names it. The preview refuses in the same words the delete
+  // would, so it is asked before anything is typed.
   it("surfaces the referrer list when deletion is refused by configuration", async () => {
-    del.mockRejectedValue(
+    post.mockRejectedValue(
       new ApiError(
         409,
         "reference_blocked",
@@ -206,21 +209,18 @@ describe("FieldEditor", () => {
 
     await user.click(screen.getByRole("button", { name: "删除字段" }))
     const dialog = await screen.findByRole("alertdialog")
-    // Deleting an item is irreversible, so it asks for the key first -- the
-    // same bar every other destructive action in the app sets.
-    await user.type(within(dialog).getByRole("textbox"), "k")
-    await user.click(within(dialog).getByRole("button", { name: "删除字段" }))
 
-    const alerts = await screen.findAllByRole("alert")
-    const text = alerts.map((a) => a.textContent).join(" ")
-    expect(text).toContain("表达式键")
-    expect(text).toContain("设备编号")
+    expect(await within(dialog).findByText(/表达式键/)).toBeInTheDocument()
+    expect(within(dialog).getByText("设备编号")).toBeInTheDocument()
+    expect(within(dialog).queryByRole("button", { name: "删除字段" })).not.toBeInTheDocument()
+    expect(post).toHaveBeenCalledWith("/fields/f1/delete-preview", {})
+    expect(del).not.toHaveBeenCalled()
   })
 
   // Data standing in the way: editing configuration will not help, so the
-  // refusal names the devices and points at unbinding instead.
+  // refusal names the devices -- each one a way to go and look.
   it("lists the blocking devices when assets still carry a value", async () => {
-    del.mockRejectedValue(
+    post.mockRejectedValue(
       new ApiError(
         409,
         "reference_blocked",
@@ -239,19 +239,16 @@ describe("FieldEditor", () => {
 
     await user.click(screen.getByRole("button", { name: "删除字段" }))
     const dialog = await screen.findByRole("alertdialog")
-    // Deleting an item is irreversible, so it asks for the key first -- the
-    // same bar every other destructive action in the app sets.
-    await user.type(within(dialog).getByRole("textbox"), "k")
-    await user.click(within(dialog).getByRole("button", { name: "删除字段" }))
 
-    const alerts = await screen.findAllByRole("alert")
-    const text = alerts.map((a) => a.textContent).join(" ")
-    expect(text).toContain("112394521950")
-    expect(text).toContain("112394521951")
-    expect(text).toContain("解绑")
+    expect(await within(dialog).findByText(/解绑/)).toBeInTheDocument()
+    expect(within(dialog).getByRole("link", { name: "112394521950" })).toHaveAttribute("href", "/assets/a1")
+    expect(within(dialog).getByRole("link", { name: "112394521951" })).toHaveAttribute("href", "/assets/a2")
+    expect(within(dialog).queryByRole("button", { name: "删除字段" })).not.toBeInTheDocument()
+    expect(del).not.toHaveBeenCalled()
   })
 
   it("deletes the field when nothing stands in the way", async () => {
+    post.mockResolvedValue({ field_id: "spare", archived: 0, samples: [], requires_confirmation: false })
     del.mockResolvedValue(undefined)
     const onClose = vi.fn()
     const user = userEvent.setup()
@@ -263,11 +260,110 @@ describe("FieldEditor", () => {
     const dialog = await screen.findByRole("alertdialog")
     // Deleting an item is irreversible, so it asks for the key first -- the
     // same bar every other destructive action in the app sets.
-    await user.type(within(dialog).getByRole("textbox"), "k")
+    await user.type(await within(dialog).findByRole("textbox"), "k")
     await user.click(within(dialog).getByRole("button", { name: "删除字段" }))
 
     await waitFor(() => expect(del).toHaveBeenCalledWith("/fields/spare"))
     expect(onClose).toHaveBeenCalled()
+  })
+})
+
+// The developer's bug (032 decision 241): a computed field that once reached
+// devices and was then unbound could never be deleted -- the refusal pointed at
+// unbinding, which had already been done. The values left behind are archived,
+// and deleting the field now takes them with it, once that has been shown.
+describe("deleting a field that left archived values behind", () => {
+  const preview = (token: string) => ({
+    field_id: "f1",
+    archived: 2,
+    samples: [
+      { asset_id: "a1", name: "112394521950", value: "RT-0042" },
+      { asset_id: "a2", name: "112394521951", value: "RT-0043" },
+    ],
+    requires_confirmation: true,
+    confirmation_token: token,
+  })
+
+  it("shows what goes with it, then deletes with the confirmation", async () => {
+    post.mockResolvedValue(preview("tok-1"))
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(
+      <FieldEditor field={field("computed", { label: "旧编号" })} onClose={onClose} />,
+    )
+
+    await user.click(screen.getByRole("button", { name: "删除字段" }))
+    const dialog = await screen.findByRole("alertdialog")
+
+    expect(await within(dialog).findByText(/2 台设备/)).toBeInTheDocument()
+    expect(within(dialog).getByRole("link", { name: /112394521950/ })).toHaveAttribute("href", "/assets/a1")
+    expect(within(dialog).getByText(/RT-0042/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/审计/)).toBeInTheDocument()
+
+    const confirm = within(dialog).getByRole("button", { name: "删除字段" })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByRole("textbox"), "k")
+    await user.click(confirm)
+
+    await waitFor(() =>
+      expect(del).toHaveBeenCalledWith("/fields/f1", { confirmation_token: "tok-1" }),
+    )
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  // Somebody wrote to one of those devices between the preview and the
+  // confirmation. The server refuses the old token; the dialog asks again
+  // rather than leaving the user with an error and no way forward.
+  it("previews again when the impact changed in the meantime", async () => {
+    post.mockResolvedValueOnce(preview("tok-1")).mockResolvedValueOnce(preview("tok-2"))
+    del
+      .mockRejectedValueOnce(new ApiError(409, "impact_stale", "影响范围已变化，请重新预览"))
+      .mockResolvedValueOnce(undefined)
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<FieldEditor field={field("computed")} onClose={onClose} />)
+
+    await user.click(screen.getByRole("button", { name: "删除字段" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.type(await within(dialog).findByRole("textbox"), "k")
+    await user.click(within(dialog).getByRole("button", { name: "删除字段" }))
+
+    expect(await within(dialog).findByText(/影响范围变了/)).toBeInTheDocument()
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.click(within(dialog).getByRole("button", { name: "删除字段" }))
+    await waitFor(() =>
+      expect(del).toHaveBeenLastCalledWith("/fields/f1", { confirmation_token: "tok-2" }),
+    )
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  // Another definition with the same key reaches these devices, so nobody can
+  // say whose the values are. The server refuses; there is nothing to confirm.
+  it("offers no way through when the values may belong to another field", async () => {
+    post.mockRejectedValue(
+      new ApiError(
+        409,
+        "reference_blocked",
+        "有 1 台设备上的「k」可能属于另一个同名字段，无法确定归属",
+        undefined,
+        undefined,
+        [{ asset_id: "a9", name: "255824955714153" }],
+        1,
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<FieldEditor field={field("computed")} onClose={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "删除字段" }))
+    const dialog = await screen.findByRole("alertdialog")
+
+    expect(await within(dialog).findByText(/无法确定归属/)).toBeInTheDocument()
+    expect(within(dialog).getByRole("link", { name: "255824955714153" })).toHaveAttribute("href", "/assets/a9")
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole("button", { name: "删除字段" })).not.toBeInTheDocument()
+    expect(del).not.toHaveBeenCalled()
   })
 })
 
@@ -312,7 +408,7 @@ describe("FieldEditor bindings", () => {
     const dialog = await screen.findByRole("alertdialog")
     await user.click(within(dialog).getByRole("button", { name: "解绑" }))
 
-    await waitFor(() => expect(del).toHaveBeenCalledWith("/categories/net/bindings/f1"))
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/categories/net/bindings/f1", expect.anything()))
     await waitFor(() => expect(screen.getByLabelText("网络设备")).not.toBeChecked())
   })
 
