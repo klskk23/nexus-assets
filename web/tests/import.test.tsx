@@ -262,3 +262,31 @@ describe("Import page", () => {
     expect(screen.getByRole("row", { name: "第 4 行" })).toBeInTheDocument()
   })
 })
+
+// W-3: the import used to leave every other screen on its old numbers. The
+// list and the overview stay fresh for 30 s and do not refetch on focus, so
+// the operator went back to an asset list without the devices just imported.
+describe("after a successful import", () => {
+  it("marks the list, the overview and the counts as out of date", async () => {
+    fetchMock.mockReturnValue(ok({ total: 3, ok: 3, rows: [] }))
+    const user = userEvent.setup()
+    const { client } = renderWithProviders(<ImportDialog onClose={vi.fn()} />)
+    for (const key of ["assets", "overview", "category-counts", "holder-counts", "model-counts"]) {
+      // Pinned: the test client collects unobserved entries at once.
+      client.setQueryDefaults([key], { gcTime: Infinity })
+      client.setQueryData([key], { seeded: true })
+    }
+    await uploadAndPreview(user)
+    await screen.findByText("全部 3 行校验通过")
+
+    fetchMock.mockReturnValue(
+      ok({ created: 3, batch_id: "b1", report: { total: 3, ok: 3, rows: [] } }, 201),
+    )
+    await user.click(screen.getByRole("button", { name: "确认导入" }))
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("已导入 3 台设备"))
+
+    for (const key of ["assets", "overview", "category-counts", "holder-counts", "model-counts"]) {
+      expect(client.getQueryState([key])?.isInvalidated, key).toBe(true)
+    }
+  })
+})
