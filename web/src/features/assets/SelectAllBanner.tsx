@@ -1,6 +1,7 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import type { AssetPage } from "@/lib/types"
 import { t } from "@/i18n"
 import { Button } from "@/components/ui/button"
@@ -36,6 +37,17 @@ const PAGE = 200
  */
 export function SelectAllBanner({ params, total, selectedCount, onSelectAll }: Props) {
   const [loading, setLoading] = useState(false)
+  // The question the list is asking now. A walk started under another one --
+  // the operator narrowed the list while it ran -- collected the wrong ids,
+  // and ticking them would select devices the screen no longer shows.
+  const asking = useRef(params.toString())
+  useEffect(() => {
+    asking.current = params.toString()
+  })
+  // Gone is "asking nothing": a walk that outlives the list applies to nothing.
+  useEffect(() => () => {
+    asking.current = ""
+  }, [])
 
   if (selectedCount >= total) {
     return (
@@ -46,6 +58,7 @@ export function SelectAllBanner({ params, total, selectedCount, onSelectAll }: P
   }
 
   async function selectAll() {
+    const startedFor = params.toString()
     setLoading(true)
     try {
       const ids: string[] = []
@@ -59,7 +72,11 @@ export function SelectAllBanner({ params, total, selectedCount, onSelectAll }: P
         // to a total that can no longer be reached.
         if (res.items.length === 0) break
       }
-      onSelectAll(ids)
+      if (asking.current === startedFor) onSelectAll(ids)
+    } catch (e) {
+      // Nothing ticked: half the matches selected under a banner that says
+      // "all" is worse than none.
+      toast.error(e instanceof ApiError ? e.message : t.common.error)
     } finally {
       setLoading(false)
     }
