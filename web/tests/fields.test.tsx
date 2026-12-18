@@ -225,3 +225,36 @@ describe("字段详情里的可搜索", () => {
     expect(label.parentElement).toHaveTextContent("是（唯一字段自带）")
   })
 })
+
+// Deleting the open field used to leave the page on its address, so the right
+// pane said 「找不到这一项」 about something the user had just removed on
+// purpose. The address goes back to the list instead.
+describe("删除当前打开的字段", () => {
+  it("回到字段列表，不停在已删除的地址上", async () => {
+    let gone = false
+    get.mockImplementation((p: string) => {
+      if (p.startsWith("/fields") && gone) {
+        const left = fields.filter((f) => f.id !== "f2")
+        return Promise.resolve({ items: left, total: left.length, offset: 0, limit: 500 })
+      }
+      return route(p)
+    })
+    post.mockResolvedValue({ field_id: "f2", archived: 0, samples: [], requires_confirmation: false })
+    del.mockImplementation(() => {
+      gone = true
+      return Promise.resolve(undefined)
+    })
+    const user = userEvent.setup()
+    openAt("f2")
+
+    await user.click(await screen.findByRole("button", { name: "编辑字段" }))
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "删除字段" }))
+    const confirm = await screen.findByRole("alertdialog")
+    await user.type(await within(confirm).findByRole("textbox"), "firmware")
+    await user.click(within(confirm).getByRole("button", { name: "删除字段" }))
+
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/fields/f2"))
+    expect(await screen.findByRole("heading", { name: "基准 MAC" })).toBeInTheDocument()
+    expect(screen.queryByText("找不到这一项")).not.toBeInTheDocument()
+  })
+})
