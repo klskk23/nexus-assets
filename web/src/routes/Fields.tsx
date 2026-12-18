@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useParams, useSearchParams } from "react-router"
+import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 
 import { api } from "@/lib/api"
@@ -45,6 +45,7 @@ const GROUPS_PER_PAGE = 8
 export function Fields() {
   const { id } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const search = searchParams.get("q") ?? ""
   const setSearch = (q: string) => {
     const next = new URLSearchParams(searchParams)
@@ -225,7 +226,16 @@ export function Fields() {
       </StateBoundary>
 
       {editingField && (
-        <FieldEditor field={editingField} onClose={() => setEditingField(null)} />
+        <FieldEditor
+          field={editingField}
+          onClose={() => setEditingField(null)}
+          // Its address names something that no longer exists. Replaced, not
+          // pushed: Back should not lead to 「找不到这一项」 either.
+          onDeleted={() => {
+            setEditingField(null)
+            navigate({ pathname: "/fields", search: searchParams.toString() }, { replace: true })
+          }}
+        />
       )}
       {editingGroup && (
         <GroupEditor group={editingGroup} onClose={() => setEditingGroup(null)} />

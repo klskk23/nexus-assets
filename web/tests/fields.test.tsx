@@ -254,7 +254,8 @@ describe("删除当前打开的字段", () => {
     await user.click(within(confirm).getByRole("button", { name: "删除字段" }))
 
     await waitFor(() => expect(del).toHaveBeenCalledWith("/fields/f2"))
-    expect(await screen.findByRole("heading", { name: "基准 MAC" })).toBeInTheDocument()
+    // The front door: the first entry of the rail, which is a group.
+    expect(await screen.findByRole("heading", { name: "网络参数" })).toBeInTheDocument()
     expect(screen.queryByText("找不到这一项")).not.toBeInTheDocument()
   })
 })

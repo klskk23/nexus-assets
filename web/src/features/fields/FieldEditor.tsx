@@ -29,6 +29,8 @@ import { FieldDeleteDialog } from "@/features/fields/FieldDeleteDialog"
 interface Props {
   field: FieldDefinitionRow
   onClose: () => void
+  /** After the field is gone; the page decides where that leaves it. */
+  onDeleted?: () => void
 }
 
 /**
@@ -38,7 +40,7 @@ interface Props {
  * contract the server validates against, so an impossible combination cannot be
  * built in the first place.
  */
-export function FieldEditor({ field, onClose }: Props) {
+export function FieldEditor({ field, onClose, onDeleted }: Props) {
   const queryClient = useQueryClient()
   const { deniedReason } = usePermissions()
   const denied = deniedReason("schema.manage")
@@ -269,7 +271,8 @@ export function FieldEditor({ field, onClose }: Props) {
     refresh()
     // Purged values were on devices: their versions and attributes changed.
     if (purged > 0) queryClient.invalidateQueries({ queryKey: ["assets"] })
-    onClose()
+    if (onDeleted) onDeleted()
+    else onClose()
   }
 
   return (
