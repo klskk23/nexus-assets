@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { useNavigate } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError, type FieldErrors } from "@/lib/api"
 import type {
   Asset,
@@ -186,7 +187,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
         note,
       }),
     onSuccess: (a) => {
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
+      invalidateAssets(queryClient)
       toast.success(t.assets.saved)
       onOpenChange(false)
       navigate(`/assets/${a.id}`)

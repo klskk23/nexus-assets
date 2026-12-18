@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { cn } from "cn"
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError, type FieldErrors } from "@/lib/api"
 import type { Asset, Category, CategorySchema, HolderEntity, User } from "@/lib/types"
 import type { ProductModelRow } from "@/lib/metaTypes"
@@ -176,8 +177,7 @@ export function AssetDetail() {
       } else {
         setBanner(t.assets.saved)
       }
-      queryClient.invalidateQueries({ queryKey: ["asset", id] })
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
+      invalidateAssets(queryClient)
     },
     onError: (err) => {
       if (err instanceof ApiError) {
@@ -201,7 +201,7 @@ export function AssetDetail() {
     mutationFn: () =>
       api.del<void>(`/assets/${id}?confirm=${encodeURIComponent(asset!.display_name)}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
+      invalidateAssets(queryClient)
       navigate({ pathname: "/assets", search: location.search }, { replace: true })
     },
     onError: (err) => setBanner(err instanceof ApiError ? err.message : t.common.error),

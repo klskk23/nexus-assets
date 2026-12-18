@@ -1,7 +1,8 @@
 import { WarningCircle } from "@phosphor-icons/react"
 import { useRef, useState, type ReactNode } from "react"
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError, download } from "@/lib/api"
 import type { Category } from "@/lib/types"
 import { t, tImport } from "@/i18n"
@@ -173,6 +174,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     queryFn: () => api.get<Category[]>("/categories"),
   })
 
+  const queryClient = useQueryClient()
   const preview = useMutation({
     mutationFn: () => upload<Report>("/import/preview", categoryID, file!),
     onSuccess: (r) => {
@@ -188,6 +190,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const commit = useMutation({
     mutationFn: () => upload<CommitResult>("/import/commit", categoryID, file!),
     onSuccess: (r) => {
+      invalidateAssets(queryClient)
       setReport(null)
       setFile(null)
       if (fileInput.current) fileInput.current.value = ""

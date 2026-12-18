@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate, useNavigationType } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError } from "@/lib/api"
 import { NONE, fromNone, toNone } from "@/lib/select"
 import type {
@@ -189,7 +190,7 @@ export function Assets() {
       api.del<void>(`/assets/${a.id}?confirm=${encodeURIComponent(a.display_name)}`),
     onSuccess: () => {
       setDeleting(null)
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
+      invalidateAssets(queryClient)
     },
     onError: (e) => setDone(e instanceof ApiError ? e.message : t.common.error),
   })

@@ -3,6 +3,7 @@ import { Hint } from "@/features/common/Hint"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError } from "@/lib/api"
 import type { AssetStatus, HolderEntity, User } from "@/lib/types"
 import type { TransferResult } from "@/lib/transferTypes"
@@ -170,9 +171,7 @@ export function TransferForm({
     onSuccess: (res) => {
       setBanner(null)
       setNote("")
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
-      queryClient.invalidateQueries({ queryKey: ["asset"] })
-      queryClient.invalidateQueries({ queryKey: ["transfers"] })
+      invalidateAssets(queryClient)
       onDone(res.transfers.length)
       // Back to no action chosen. The dialog closes on top of this, but the
       // asset dialog keeps the form on screen, and a submitted choice left

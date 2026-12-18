@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { DownloadSimple, Printer, Trash } from "@phosphor-icons/react"
 
+import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError } from "@/lib/api"
 import { t, tImport, tTransfer } from "@/i18n"
 import { usePermissions } from "@/features/auth/usePermissions"
@@ -59,7 +60,7 @@ export function ActionBar({ selected, onClear, onDone, onExport }: Props) {
         confirm: String(selected.length),
       }),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["assets"] })
+      invalidateAssets(queryClient)
       onDone(t.assets.deletedCount(res.deleted))
       onClear()
     },
