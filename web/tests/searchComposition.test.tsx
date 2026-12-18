@@ -145,3 +145,75 @@ describe("搜索框里用输入法打中文", () => {
     expect(screen.getByLabelText("名称、备注")).toHaveValue("")
   })
 })
+
+/**
+ * A box whose value comes back late, the way the address does.
+ *
+ * The router applies a navigation after the event that asked for it, so with
+ * a value that round-trips through the address each keystroke's echo can land
+ * behind the next keystroke. A scanner types a character every 10-15 ms. The
+ * echo of "0" landing after "00" was typed used to be taken as the outside
+ * setting the box, and written over it: scanning 001A2B3C4D20 searched for
+ * 01A2B3C4D20 (found in a real browser, 033 phase 2).
+ *
+ * The echoes are queued and delivered one at a time by the test, so the
+ * interleaving is exact rather than whatever the timers and React's batching
+ * happen to produce.
+ */
+function LaggingToolbar({ onQ }: { onQ: (q: string) => void }) {
+  const [q, setQ] = useState("")
+  const [queue, setQueue] = useState<string[]>([])
+  return (
+    <>
+      <ListToolbar
+        q={q}
+        onQ={(next) => {
+          onQ(next)
+          setQueue((cur) => [...cur, next])
+        }}
+        searchHint="名称"
+      />
+      <button
+        onClick={() => {
+          setQ(queue[0])
+          setQueue(queue.slice(1))
+        }}
+      >
+        回声
+      </button>
+      <button onClick={() => setQ("")}>外部清空</button>
+    </>
+  )
+}
+
+describe("值经地址栏迟到地回来（扫码枪的速度）", () => {
+  it("迟到的回声不会改写已经输入的内容", () => {
+    const onQ = vi.fn()
+    render(<LaggingToolbar onQ={onQ} />)
+    const box = screen.getByRole("textbox") as HTMLInputElement
+    const echo = () => fireEvent.click(screen.getByRole("button", { name: "回声" }))
+
+    fireEvent.change(box, { target: { value: "0" } })
+    fireEvent.change(box, { target: { value: "00" } })
+    echo() // "0", behind the box
+    expect(box.value).toBe("00")
+    fireEvent.change(box, { target: { value: "001" } })
+    echo() // "00"
+    echo() // "001"
+    fireEvent.change(box, { target: { value: "001A" } })
+    echo() // "001A"
+
+    expect(box.value).toBe("001A")
+    expect(onQ).toHaveBeenLastCalledWith("001A")
+  })
+
+  it("真正来自外部的改动仍然生效", () => {
+    render(<LaggingToolbar onQ={vi.fn()} />)
+    const box = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.change(box, { target: { value: "abc" } })
+    fireEvent.click(screen.getByRole("button", { name: "回声" }))
+
+    fireEvent.click(screen.getByRole("button", { name: "外部清空" }))
+    expect(box.value).toBe("")
+  })
+})
