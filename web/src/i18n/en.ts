@@ -667,10 +667,15 @@ export const enConfig: typeof zhConfig = {
     template: "Expression",
     delete: "Delete field",
     deleteTitle: "Delete field",
-    deleteHint: (label: string) =>
-      `${label} will be removed outright, including its bindings on every category. Refused while any device has a value for it — ` +
-      `unbind it from the category instead in that case.`,
-    blockedByAssets: "These devices are using it:",
+    deleteHint: (label: string) => `${label} will be removed outright.`,
+    deleteChecking: "Checking what deleting it would affect…",
+    deletePurge: (n: number) =>
+      `${n} device(s) still keep an archived value for it (the read-only value left after the field was unbound). Deleting the field clears these values too; each cleared value is recorded in the audit log.`,
+    deleteMore: (n: number) => `and more, ${n} in all`,
+    deleteDevices: "Devices involved:",
+    deleteStale: "The impact changed: some devices were edited in the meantime. Below is the latest picture; please confirm again.",
+    deleted: (label: string) => `Field ${label} deleted`,
+    deletedPurged: (label: string, n: number) => `Field ${label} deleted; archived values cleared on ${n} device(s)`,
     referrers: "These are referencing it:",
     save: "Save",
     saving: "Saving…",

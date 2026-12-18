@@ -648,10 +648,15 @@ export const zhConfig = {
     template: "表达式",
     delete: "删除字段",
     deleteTitle: "删除字段",
-    deleteHint: (label: string) =>
-      `「${label}」将被彻底移除，包括它在各类别上的绑定。有设备填写过它时会被拒绝 —— ` +
-      `那种情况请改为从类别上解绑。`,
-    blockedByAssets: "以下设备正在使用它：",
+    deleteHint: (label: string) => `「${label}」将被彻底移除。`,
+    deleteChecking: "正在检查删除会影响什么…",
+    deletePurge: (n: number) =>
+      `${n} 台设备上还留着它的归档值（字段解绑后留下的只读值）。删除字段会把这些值一并清除，被清除的值逐台记入审计。`,
+    deleteMore: (n: number) => `等，共 ${n} 台`,
+    deleteDevices: "涉及的设备：",
+    deleteStale: "影响范围变了：有设备在这期间被改过。下面是最新的情况，请再确认一次。",
+    deleted: (label: string) => `已删除字段「${label}」`,
+    deletedPurged: (label: string, n: number) => `已删除字段「${label}」，清除了 ${n} 台设备上的归档值`,
     referrers: "以下内容正在引用它：",
     save: "保存",
     saving: "保存中…",

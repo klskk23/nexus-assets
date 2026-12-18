@@ -6,7 +6,7 @@ import { usePermissions } from "@/features/auth/usePermissions"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { api, ApiError, blockerKey, type Blocker, type Referrer } from "@/lib/api"
+import { api, ApiError, type Referrer } from "@/lib/api"
 import type { Category, CategoryPreview, Conflict, RecomputeReport } from "@/lib/types"
 import type { FieldDefinitionRow, ProductModelRow, VendorRow } from "@/lib/metaTypes"
 import { t, tConfig, tMeta } from "@/i18n"
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
 import { FieldForm, type FieldFormValue } from "@/features/fields/FieldForm"
+import { FieldDeleteDialog } from "@/features/fields/FieldDeleteDialog"
 
 interface Props {
   field: FieldDefinitionRow
@@ -63,10 +64,9 @@ export function FieldEditor({ field, onClose }: Props) {
         : "category",
   })
   const [banner, setBanner] = useState<string | null>(null)
-  // Two kinds of thing can stand in the way, and the user does something
-  // different about each: configuration is edited, data is unbound instead.
-  const [refBlockers, setRefBlockers] = useState<Referrer[]>([])
-  const [assetBlockers, setAssetBlockers] = useState<Blocker[]>([])
+  // Deleting has its own dialog: it previews first, and what stands in the way
+  // (or goes with it) is shown there rather than in this one's banner.
+  const [deleting, setDeleting] = useState(false)
   // Collisions the new rule would cause. Shown here because this is where the
   // rule was changed, and the change has already been undone by the time they
   // appear.
@@ -263,29 +263,17 @@ export function FieldEditor({ field, onClose }: Props) {
     save.mutate()
   }
 
-  const remove = useMutation({
-    mutationFn: () => api.del(`/fields/${field.id}`),
-    onSuccess: () => {
-      refresh()
-
-      onClose()
-    },
-    onError: (e) => {
-      // The refusal carries whatever is standing in the way -- templates that
-      // read the field, or the devices that already hold values for it. Either
-      // list is exactly what the user needs in order to act.
-      if (e instanceof ApiError) {
-        setBanner(e.message)
-        setRefBlockers(e.referrers ?? (e.blockers ? [] : (referrers.data ?? [])))
-        setAssetBlockers(e.blockers ?? [])
-      } else {
-        setBanner(t.common.error)
-      }
-    },
-  })
+  const deleted = (purged: number) => {
+    setDeleting(false)
+    toast.success(purged > 0 ? tConfig.field.deletedPurged(field.label, purged) : tConfig.field.deleted(field.label))
+    refresh()
+    // Purged values were on devices: their versions and attributes changed.
+    if (purged > 0) queryClient.invalidateQueries({ queryKey: ["assets"] })
+    onClose()
+  }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && !unbind.isPending && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && !unbind.isPending && !deleting && onClose()}>
       <DialogContent className="max-h-[85vh] gap-4 overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -324,13 +312,6 @@ export function FieldEditor({ field, onClose }: Props) {
               <WarningCircle />
               <AlertDescription className="grid gap-1">
                 {banner}
-                {refBlockers.length > 0 && (
-                  <ul className="grid gap-0.5 text-xs">
-                    {refBlockers.map((b) => (
-                      <li key={b.id}>{b.label}</li>
-                    ))}
-                  </ul>
-                )}
                 {conflicts.length > 0 && (
                   <ul className="grid gap-0.5 font-mono text-xs">
                     {conflicts.map((c, i) => (
@@ -340,16 +321,6 @@ export function FieldEditor({ field, onClose }: Props) {
                     ))}
                   </ul>
                 )}
-                {assetBlockers.length > 0 && (
-                  <>
-                    <p className="text-xs">{tConfig.field.blockedByAssets}</p>
-                    <ul className="grid gap-0.5 font-mono text-xs">
-                      {assetBlockers.map((b) => (
-                        <li key={blockerKey(b)}>{b.name}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
               </AlertDescription>
             </Alert>
           )}
@@ -358,19 +329,14 @@ export function FieldEditor({ field, onClose }: Props) {
         <DialogFooter>
           {/* Deleting sits on the far side of the footer, away from the two
               buttons that get pressed on the way out. */}
-          <ConfirmDialog
-            trigger={
-              <Button variant="destructive" className="mr-auto" disabled={!!denied || remove.isPending || unbinding !== null}>
-                {tConfig.field.delete}
-              </Button>
-            }
-            title={tConfig.field.deleteTitle}
-            description={tConfig.field.deleteHint(field.label)}
-            confirmLabel={tConfig.field.delete}
-            tone="danger"
-            requirePhrase={field.key}
-            onConfirm={() => remove.mutate()}
-          />
+          <Button
+            variant="destructive"
+            className="mr-auto"
+            disabled={!!denied || deleting || unbinding !== null}
+            onClick={() => setDeleting(true)}
+          >
+            {tConfig.field.delete}
+          </Button>
           <DialogClose asChild>
             <Button variant="ghost">{t.common.cancel}</Button>
           </DialogClose>
@@ -409,6 +375,9 @@ export function FieldEditor({ field, onClose }: Props) {
           load={(params) => api.post<CategoryPreview>(`/categories/${unbinding}/bindings/${field.id}/unbind-preview?${params}`, {})}
           onConfirm={(token) => unbind.mutateAsync({ categoryID: unbinding, token })}
           onCancel={() => setUnbinding(null)} confirmLabel={tMeta.categories.unbind} />}
+        {deleting && (
+          <FieldDeleteDialog field={field} onDeleted={deleted} onCancel={() => setDeleting(false)} />
+        )}
         <ConfirmDialog
           open={unbindingVendor !== null}
           onOpenChange={(next) => !next && setUnbindingVendor(null)}
