@@ -1,6 +1,6 @@
 import { ArrowsLeftRight, Info, DotsThreeVertical, Printer, MagnifyingGlass } from "@phosphor-icons/react"
 import { useEffect, useRef, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router"
+import { useNavigate, useNavigationType } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
@@ -32,7 +32,7 @@ import { ActionBar } from "@/features/assets/ActionBar"
 import { PrintDialog } from "@/features/print/PrintDialog"
 import { usePrinting } from "@/features/print/usePrinting"
 import { PageHeader } from "@/features/common/PageHeader"
-import { PAGE_SIZES, Pager } from "@/features/common/Pager"
+import { Pager } from "@/features/common/Pager"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
 import {
   TransferDialog,
@@ -44,6 +44,8 @@ import { ExportDialog } from "@/features/assets/ExportDialog"
 import { NewAssetDialog } from "@/features/assets/NewAssetDialog"
 import { SearchSelect } from "@/features/common/SearchSelect"
 import { FOLD_ABOVE } from "@/features/common/useFoldable"
+import { useAddress } from "@/features/common/useAddress"
+import { useComposedInput } from "@/features/common/useComposedInput"
 import { ImportDialog } from "@/features/import/ImportDialog"
 import { TableFrame } from "@/features/common/TableFrame"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -108,55 +110,51 @@ export function Assets() {
   const statuses = useStatuses()
   const searchRef = useRef<HTMLInputElement>(null)
 
-  // The overview links here with a filter already chosen, so the URL seeds the
-  // initial state rather than the page opening blank and then jumping.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [q, setQ] = useState(searchParams.get("q") ?? "")
+  // Every filter is read from the address on every render (033 decision 255):
+  // the overview and the holder page link here with one already chosen, a
+  // device page links back with the ones it was opened from, and the sidebar's
+  // plain /assets means none. A copy in useState read the address once and
+  // wrote itself back from then on, which is what W-2 and W-4 were.
+  const { searchParams, write, page, pageSize, setPage, setPageSize } = useAddress()
+  const q = searchParams.get("q") ?? ""
+  const setQ = (next: string) => write({ q: next })
+  const search = useComposedInput(q, setQ)
   // Not in the address: how much of a menu is open is a posture in one
   // visit, not a place to share. Same judgement 025 made about folding.
   const [showAllFields, setShowAllFields] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [categoryId, setCategoryId] = useState(searchParams.get("category_id") ?? "")
-  const [includeDescendants, setIncludeDescendants] = useState(
-    searchParams.get("include_descendants") !== "false",
-  )
-  const [status, setStatus] = useState(searchParams.get("status") ?? "")
-  const [ownerId, setOwnerId] = useState(searchParams.get("owner_id") ?? "")
-  const [holderId, setHolderId] = useState(searchParams.get("holder_id") ?? "")
+  const categoryId = searchParams.get("category_id") ?? ""
+  // Models used to belong to categories, and a model chosen under the old one
+  // filtered the list down to nothing, so changing the category drops it --
+  // in the same write, not in an effect that would also fire on arrival.
+  // The subtree switch goes with the category it qualified.
+  const setCategoryId = (v: string) =>
+    write({ category_id: v, model_id: null, ...(v ? {} : { include_descendants: null }) })
+  const includeDescendants = searchParams.get("include_descendants") !== "false"
+  const setIncludeDescendants = (v: boolean) => write({ include_descendants: v ? null : "false" })
+  const status = searchParams.get("status") ?? ""
+  const setStatus = (v: string) => write({ status: v })
+  const ownerId = searchParams.get("owner_id") ?? ""
+  const setOwnerId = (v: string) => write({ owner_id: v })
+  const holderId = searchParams.get("holder_id") ?? ""
   /**
    * Whether the holder filter means "here" or "here and everything below".
    *
-   * Read from the address and written back, because the holders page links in
-   * with it set -- a company's pane says "see the 42 devices here" and the
-   * list on the other end has to count the same 42. Dropping it on the way in
-   * is exactly the defect 024 closed for categories: the number and the list
-   * disagreeing with no explanation anywhere on either screen.
-   *
-   * Not surfaced as a control. The filter bar's holder picker has always meant
-   * "this one holder", and the flag arrives from a link that already decided.
+   * The holders page links in with it set -- a company's pane says "see the 42
+   * devices here" and the list on the other end has to count the same 42.
+   * Not surfaced as a control: the filter bar's holder picker has always meant
+   * "this one holder", so picking one by hand drops it.
    */
-  const [holderDescendants, setHolderDescendants] = useState(
-    searchParams.get("holder_include_descendants") === "true",
-  )
-  // Which model the list is looking at. In the address like every other filter
-  // -- filter values are never persisted across sessions; only the choice of
-  // columns is (015, decision 103). It is also what unlocks a model field's
-  // column, since that column means nothing until the rows are devices that
-  // have the field.
-  const [modelId, setModelId] = useState(searchParams.get("model_id") ?? "")
-  // The whole fleet from one supplier, which used to mean picking their models
-  // off the list one at a time (016). Not narrowed by category: "every Dell we
-  // own" is a question about the supplier, not about a branch of the tree.
-  const [vendorId, setVendorId] = useState(searchParams.get("vendor_id") ?? "")
-  // Models belong to categories, so a model chosen under the old one cannot
-  // survive the change -- keeping it would filter the list down to nothing.
-  const previousCategory = useRef(categoryId)
-  useEffect(() => {
-    if (previousCategory.current !== categoryId) {
-      previousCategory.current = categoryId
-      setModelId("")
-    }
-  }, [categoryId])
+  const holderDescendants = searchParams.get("holder_include_descendants") === "true"
+  const setHolderId = (v: string) => write({ holder_id: v, holder_include_descendants: null })
+  // Which model the list is looking at. Filter values are never persisted
+  // across sessions; only the choice of columns is (015, decision 103). It is
+  // also what unlocks a model field's column.
+  const modelId = searchParams.get("model_id") ?? ""
+  const setModelId = (v: string) => write({ model_id: v })
+  // The whole fleet from one supplier (016). Not narrowed by category.
+  const vendorId = searchParams.get("vendor_id") ?? ""
+  const setVendorId = (v: string) => write({ vendor_id: v })
   const { keys: chosenColumns, toggle } = useColumnSelection(categoryId)
   const { can, deniedReason } = usePermissions()
   // The built-ins are the same everywhere, so their selection is not per
@@ -169,18 +167,16 @@ export function Assets() {
   const [printingOne, setPrintingOne] = useState<string | null>(null)
   const { enabled: printing } = usePrinting()
   const [done, setDone] = useState<string | null>(null)
-  const [page, setPage] = useState(() => {
-    const n = Number(searchParams.get("page"))
-    return Number.isFinite(n) && n > 0 ? n : 0
-  })
-  // The overview's quick-entry card links here with a category already picked.
+  // The overview's quick-entry card links here with `new=1` and a category
+  // already picked. Taken once and then out of the address: a dialog is not a
+  // place, and leaving it there would reopen it on every return.
   const [creating, setCreating] = useState(searchParams.get("new") === "1")
+  useEffect(() => {
+    if (searchParams.has("new")) write({ new: null }, { keepPage: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
+  }, [])
   const [cloneSourceID, setCloneSourceID] = useState<string | undefined>()
   const [exporting, setExporting] = useState(false)
-  const [pageSize, setPageSize] = useState(() => {
-    const n = Number(searchParams.get("limit"))
-    return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]
-  })
   // A context menu closes as it fires, so what it starts is parked here and
   // rendered outside the table.
   const [rowTransfer, setRowTransfer] = useState<{ id: string; action: TransferAction } | null>(
@@ -200,8 +196,11 @@ export function Assets() {
 
   // A barcode scanner types into whatever has focus. Without this the operator
   // has to click the box first, and "the scanner just works" stops being true.
+  // Selected as well: coming Back from a scanned device finds its number still
+  // in the box, and the next scan has to replace it rather than append to it.
   useEffect(() => {
     searchRef.current?.focus()
+    searchRef.current?.select()
   }, [])
 
   // Export takes the filters and nothing else: a CSV of whichever page you
@@ -227,34 +226,6 @@ export function Assets() {
   const listParams = new URLSearchParams(params)
   listParams.set("limit", String(pageSize))
   listParams.set("offset", String(page * pageSize))
-
-  // Any change to what is being asked for puts you back on the first page --
-  // page 7 of a different question is not a place anyone meant to be.
-  const filterKey = params.toString()
-  useEffect(() => {
-    setPage(0)
-  }, [filterKey, pageSize])
-
-  // The filters live in the address, so opening a device and coming back finds
-  // the list as it was. They used to be read from the address once and never
-  // written to it, which meant every trip into a device threw them away and
-  // the operator narrowed the list again by hand.
-  //
-  // Replaced rather than pushed: filtering is not a place you navigate to, and
-  // pushing would make Back walk through every keystroke of the search box
-  // instead of returning to the device you were just looking at.
-  const address = (() => {
-    const next = new URLSearchParams(params)
-    if (page > 0) next.set("page", String(page))
-    if (pageSize !== PAGE_SIZES[0]) next.set("limit", String(pageSize))
-    return next.toString()
-  })()
-  const current = searchParams.toString()
-  useEffect(() => {
-    if (address !== current) {
-      setSearchParams(new URLSearchParams(address), { replace: true })
-    }
-  }, [address, current, setSearchParams])
 
   const categories = useQuery({
     queryKey: ["categories"],
@@ -336,15 +307,28 @@ export function Assets() {
     placeholderData: (prev) => prev,
   })
 
-  // A unique exact hit means the operator scanned a specific device.
   // In display order: the range gesture counts rows as they are seen, and the
   // header checkbox means "this page", not "everything loaded".
   const pageIds = (assets.data?.items ?? []).map((a) => a.id)
+
+  // A unique exact hit means the operator scanned a specific device.
+  //
+  // Except on the way Back (033 decision 254, W-1). The list is restored from
+  // the address with the scanned number still in it, the cached answer still
+  // says "exactly one", and following it again bounced the operator straight
+  // back onto the device they had just left -- Back could never reach the
+  // list. So a search that arrived by Back is not followed; the first change
+  // to it is, including the same number scanned again over the selection.
+  // And never an answer left over from the previous search: placeholder data
+  // is the last question's, and its exact hit is not this one's.
+  const navigationType = useNavigationType()
+  const arrivedWith = useRef(navigationType === "POP" && q !== "" ? q : null)
   useEffect(() => {
-    if (assets.data?.exact_match_id) {
-      navigate(`/assets/${assets.data.exact_match_id}`)
-    }
-  }, [assets.data?.exact_match_id, navigate])
+    if (arrivedWith.current !== null && arrivedWith.current !== q) arrivedWith.current = null
+    const id = assets.data?.exact_match_id
+    if (!id || assets.isPlaceholderData || arrivedWith.current === q) return
+    navigate(`/assets/${id}`)
+  }, [assets.data?.exact_match_id, assets.isPlaceholderData, q, navigate])
 
   // The category's own fields plus every device-side field there is.
   //
@@ -470,8 +454,7 @@ export function Assets() {
                 id="q"
                 ref={searchRef}
                 placeholder={t.assets.searchPlaceholder}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
+                {...search}
               />
             </InputGroup>
           </Field>
@@ -542,13 +525,7 @@ export function Assets() {
               id="holder"
               className="w-40"
               value={holderId}
-              onChange={(v) => {
-                setHolderId(v)
-                // Picking one by hand means that one. The subtree flag only
-                // ever arrives from a link that already decided, so choosing
-                // a different holder here must not inherit it.
-                setHolderDescendants(false)
-              }}
+              onChange={setHolderId}
               placeholder={t.assets.allHolders}
               options={(holders.data ?? []).map((h) => ({ value: h.id, label: h.name }))}
             />

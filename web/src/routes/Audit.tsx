@@ -1,6 +1,5 @@
 import { CalendarBlank } from "@phosphor-icons/react"
-import { useEffect, useState } from "react"
-import { useSearchParams } from "react-router"
+import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import type { DateRange } from "react-day-picker"
 import { enUS, zhCN } from "react-day-picker/locale"
@@ -15,7 +14,8 @@ import { SearchSelect } from "@/features/common/SearchSelect"
 import { ListToolbar } from "@/features/common/ListToolbar"
 import { PageHeader } from "@/features/common/PageHeader"
 import { AuditTabs } from "@/features/audit/AuditTabs"
-import { PAGE_SIZES, Pager } from "@/features/common/Pager"
+import { Pager } from "@/features/common/Pager"
+import { useAddress } from "@/features/common/useAddress"
 import { TableFrame } from "@/features/common/TableFrame"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -85,6 +85,18 @@ function toRFC3339(day: Date, endOfDay: boolean): string {
   return `${date}T${endOfDay ? "23:59:59" : "00:00:00"}Z`
 }
 
+/**
+ * The day a `from`/`to` in the address names, as a local date.
+ *
+ * Only the date part: the time and the `Z` are how the server is asked, and
+ * reading them back as UTC put a day picked west of Greenwich on the day
+ * before it.
+ */
+function dayOf(text: string): Date {
+  const [y, m, d] = text.slice(0, 10).split("-").map(Number)
+  return new Date(y, m - 1, d)
+}
+
 function dayText(d: Date): string {
   return d.toLocaleDateString(locale())
 }
@@ -94,30 +106,39 @@ export function Audit() {
   // finds the same question rather than the whole log again. Same reason as
   // the asset list: a narrowing somebody built by hand should survive a trip
   // somewhere else.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [q, setQ] = useState(searchParams.get("q") ?? "")
-  const [targetType, setTargetType] = useState(searchParams.get("target_type") ?? "")
-  const [targetID, setTargetID] = useState(searchParams.get("target_id") ?? "")
-  const [actorID, setActorID] = useState(searchParams.get("actor_id") ?? "")
+  //
+  // Read from the address on every render (033 decision 255, `useAddress`):
+  // a copy taken once zeroed the page on arrival (W-2) and ignored a link
+  // that changed only the query.
+  const { searchParams, write, page, pageSize, setPage, setPageSize } = useAddress()
+  const q = searchParams.get("q") ?? ""
+  const setQ = (v: string) => write({ q: v })
+  const targetType = searchParams.get("target_type") ?? ""
+  const setTargetType = (v: string) => write({ target_type: v })
+  const targetID = searchParams.get("target_id") ?? ""
+  const setTargetID = (v: string) => write({ target_id: v })
+  const actorID = searchParams.get("actor_id") ?? ""
   // The name the row menu came from, for an actor the account list no longer
   // has -- a deleted account still leaves its changes behind, which is the
   // point of an audit trail.
-  const [actorName, setActorName] = useState(searchParams.get("actor_name") ?? "")
-  const [action, setAction] = useState(searchParams.get("action") ?? "")
-  const [range, setRange] = useState<DateRange | undefined>(() => {
-    const from = searchParams.get("from")
-    if (!from) return undefined
-    const to = searchParams.get("to")
-    return { from: new Date(from), to: to ? new Date(to) : undefined }
-  })
-  const [page, setPage] = useState(() => {
-    const n = Number(searchParams.get("page"))
-    return Number.isFinite(n) && n > 0 ? n : 0
-  })
-  const [pageSize, setPageSize] = useState(() => {
-    const n = Number(searchParams.get("limit"))
-    return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]
-  })
+  const actorName = searchParams.get("actor_name") ?? ""
+  const setActor = (id: string, name: string) => write({ actor_id: id, actor_name: name })
+  const action = searchParams.get("action") ?? ""
+  const setAction = (v: string) => write({ action: v })
+  const fromText = searchParams.get("from")
+  const toText = searchParams.get("to")
+  const range = useMemo<DateRange | undefined>(
+    () => (fromText ? { from: dayOf(fromText), to: toText ? dayOf(toText) : undefined } : undefined),
+    [fromText, toText],
+  )
+  // The end only once one was picked: the first click of a range is its start,
+  // and writing the start as the end too would make the picker think the range
+  // was already complete.
+  const setRange = (r: DateRange | undefined) =>
+    write({
+      from: r?.from ? toRFC3339(r.from, false) : null,
+      to: r?.to ? toRFC3339(r.to, true) : null,
+    })
   // The entry whose values are on screen. A dialog rather than an expanded
   // row: JSON needs a width no other column wants, and the row underneath it
   // still has to be readable when you close it.
@@ -133,28 +154,6 @@ export function Audit() {
   // One picked day is a range of one, not a range with no end.
   if (range?.from) params.set("to", toRFC3339(range.to ?? range.from, true))
   const filterKey = params.toString()
-
-  // Narrowing the question sends you back to the first page. Page seven of a
-  // different question is not a place anyone meant to be.
-  useEffect(() => setPage(0), [filterKey, pageSize])
-
-  // Replaced rather than pushed: narrowing a log is not a place you navigate
-  // to, and Back should leave the page rather than undo one filter at a time.
-  // actor_name rides along because a deleted account has no name to look up --
-  // the row menu is where it came from, and the badge has to keep saying it.
-  const address = (() => {
-    const next = new URLSearchParams(params)
-    if (actorName) next.set("actor_name", actorName)
-    if (page > 0) next.set("page", String(page))
-    if (pageSize !== PAGE_SIZES[0]) next.set("limit", String(pageSize))
-    return next.toString()
-  })()
-  const current = searchParams.toString()
-  useEffect(() => {
-    if (address !== current) {
-      setSearchParams(new URLSearchParams(address), { replace: true })
-    }
-  }, [address, current, setSearchParams])
 
   const listParams = new URLSearchParams(filterKey)
   listParams.set("limit", String(pageSize))
@@ -259,7 +258,9 @@ export function Audit() {
                   id="au-actor"
                   className="w-40"
                   value={actorID}
-                  onChange={setActorID}
+                  // Picked by hand from the account list, which names them;
+                  // a name carried in from a row menu belonged to that row.
+                  onChange={(v) => setActor(v, "")}
                   placeholder={tAudit.allActors}
                   options={[
                     ...knownActors.map((u) => ({ value: u.id, label: u.name })),
@@ -311,15 +312,12 @@ export function Audit() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setQ("")
-                    setTargetType("")
-                    setTargetID("")
-                    setActorID("")
-                    setActorName("")
-                    setAction("")
-                    setRange(undefined)
-                  }}
+                  onClick={() =>
+                    write({
+                      q: null, target_type: null, target_id: null, actor_id: null,
+                      actor_name: null, action: null, from: null, to: null,
+                    })
+                  }
                 >
                   {tAudit.clearFilters}
                 </Button>
@@ -404,10 +402,7 @@ export function Audit() {
                             {tAudit.onlyThisTarget}
                           </ContextMenuItem>
                           <ContextMenuItem
-                            onSelect={() => {
-                              setActorID(e.actor_id)
-                              setActorName(e.actor_name)
-                            }}
+                            onSelect={() => setActor(e.actor_id, e.actor_name)}
                           >
                             {tAudit.onlyThisActor}
                           </ContextMenuItem>
