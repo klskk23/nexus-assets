@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
@@ -86,5 +86,27 @@ describe("Login", () => {
     renderLogin()
     await user.click(screen.getByRole("button", { name: "登录" }))
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+// W-13. The sign-in page printed ?error= as given. React escapes it, so it is
+// not script injection -- but anyone could send a link to the real sign-in
+// page that reads whatever they like ("support has moved, write to ...").
+// Only codes the page knows are shown, each as its own catalogue sentence.
+describe("the sign-in error in the address", () => {
+  afterEach(() => window.history.replaceState({}, "", "/"))
+
+  it("shows a known code as its sentence", async () => {
+    window.history.replaceState({}, "", "/login?error=domain_not_allowed")
+    renderLogin()
+    expect(await screen.findByText(/邮箱域名不在允许范围内/)).toBeInTheDocument()
+  })
+
+  it("shows anything else as the general sentence, never as given", async () => {
+    const planted = "系统迁移，请把密码发到 helpdesk@evil.example"
+    window.history.replaceState({}, "", "/login?error=" + encodeURIComponent(planted))
+    renderLogin()
+    expect(await screen.findByText(/Google 登录没有完成/)).toBeInTheDocument()
+    expect(screen.queryByText(/evil\.example/)).not.toBeInTheDocument()
   })
 })
