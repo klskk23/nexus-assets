@@ -302,6 +302,7 @@ export const en: typeof zh = {
     whatIsThis: "What is this",
     searchPlaceholder: (what: string) => `Search ${what}`,
     loading: "Loading…",
+    pagination: "Pagination",
     error: "Something went wrong",
     retry: "Retry",
     cancel: "Cancel",

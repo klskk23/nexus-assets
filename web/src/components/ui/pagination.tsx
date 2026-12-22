@@ -6,13 +6,14 @@ import {
 } from "@phosphor-icons/react"
 
 import { cn } from "cn"
+import { t } from "@/i18n"
 import { buttonVariants, type Button } from "@/components/ui/button"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   return (
     <nav
       role="navigation"
-      aria-label="pagination"
+      aria-label={t.common.pagination}
       data-slot="pagination"
       className={cn("mx-auto flex w-full justify-center", className)}
       {...props}

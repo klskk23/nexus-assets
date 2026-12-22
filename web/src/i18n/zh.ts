@@ -294,6 +294,7 @@ export const zh = {
     whatIsThis: "这是什么",
     searchPlaceholder: (what: string) => `搜索${what}`,
     loading: "加载中…",
+    pagination: "分页",
     error: "出错了",
     retry: "重试",
     cancel: "取消",

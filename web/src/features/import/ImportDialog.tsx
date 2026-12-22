@@ -268,7 +268,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                   .finally(() => setDownloading(false))
               }}
             >
-              {downloading && <Spinner />}
+              {downloading && <Spinner aria-hidden />}
               {tImport.download}
             </Button>
           </div>

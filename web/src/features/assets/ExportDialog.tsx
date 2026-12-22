@@ -252,7 +252,7 @@ export function ExportDialog({
             <Button variant="ghost">{t.common.cancel}</Button>
           </DialogClose>
           <Button onClick={run} disabled={(!ticked && chosen === "") || busy}>
-            {busy && <Spinner />}
+            {busy && <Spinner aria-hidden />}
             {tImport.exportGo}
           </Button>
         </DialogFooter>

@@ -162,7 +162,7 @@ export function RoleEditor({ role, onClose }: Props) {
             disabled={denied !== undefined || save.isPending || name === ""}
             title={denied}
           >
-            {save.isPending && <Spinner />}
+            {save.isPending && <Spinner aria-hidden />}
             {t.assets.save}
           </Button>
         </DialogFooter>

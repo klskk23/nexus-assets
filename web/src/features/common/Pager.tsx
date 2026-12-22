@@ -120,7 +120,7 @@ export function Pager({ page, pageSize, total, onPage, onPageSize, children }: P
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {pageCount > 1 && (
-          <Pagination className="mx-0 w-auto">
+          <Pagination className="mx-0 w-auto" aria-label={t.common.pagination}>
             <PaginationContent className="gap-0.5">
               <PaginationItem>
                 <PaginationPrevious
