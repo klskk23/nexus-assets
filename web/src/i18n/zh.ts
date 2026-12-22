@@ -284,6 +284,9 @@ export const zh = {
     defaultStockSuffix: "（默认库存点）",
     template: "表达式",
     requestFailed: "请求失败",
+    networkError: "连不上服务器，请检查网络后重试",
+    badResponse: (status: number) =>
+      `服务器返回了无法识别的内容（HTTP ${status}），可能是中间的代理或网关出了问题，请稍后重试`,
     select: "选择",
     selectOne: (name: string) => `选择 ${name}`,
     lineNo: (n: number) => `第 ${n} 行`,

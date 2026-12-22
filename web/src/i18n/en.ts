@@ -294,6 +294,9 @@ export const en: typeof zh = {
     defaultStockSuffix: " (default stock point)",
     template: "Expression",
     requestFailed: "Request failed",
+    networkError: "Cannot reach the server. Check the connection and try again.",
+    badResponse: (status: number) =>
+      `The server sent back something this page cannot read (HTTP ${status}). A proxy or gateway in between may be having trouble; try again shortly.`,
     select: "Select",
     selectOne: (name: string) => `Select ${name}`,
     lineNo: (n: number) => `Line ${n}`,

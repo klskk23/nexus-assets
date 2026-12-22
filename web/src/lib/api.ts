@@ -144,6 +144,16 @@ export async function endSession(): Promise<void> {
   setToken(null)
 }
 
+/** The server's refusal, as far as the client reads it. */
+interface ErrorBody {
+  code?: string
+  message?: string
+  fields?: FieldErrors
+  referrers?: Referrer[]
+  blockers?: Blocker[]
+  total?: number
+}
+
 async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
   // The server answers in whatever this asks for, so a refusal comes back in
   // the same language as the button that caused it.
@@ -155,11 +165,19 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
   const form = body instanceof FormData
   if (body !== undefined && !form) headers["Content-Type"] = "application/json"
 
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+    })
+  } catch {
+    // The request never got an answer: offline, the server down, a proxy
+    // that dropped it. The runtime's own words for that ("Failed to fetch")
+    // are in English and about the runtime. Status 0, as the browser has it.
+    throw new ApiError(0, "network_error", t.common.networkError)
+  }
 
   // An expired access token is the normal state of affairs now, not a
   // sign-out: refresh once, replay the request, and only then give up.
@@ -172,10 +190,19 @@ async function request<T>(method: string, path: string, body?: unknown, retry = 
   if (res.status === 204) return undefined as T
 
   const text = await res.text()
-  const payload = text ? JSON.parse(text) : null
+  // Not every answer is this server's. A reverse proxy answers a restart or a
+  // timeout with its own HTML page, and parsing that as JSON put the parser's
+  // complaint on screen (W-8). Said with the status instead, which is the one
+  // thing in such a page that tells anyone where to look.
+  let payload: unknown = null
+  try {
+    payload = text ? JSON.parse(text) : null
+  } catch {
+    throw new ApiError(res.status, "bad_response", t.common.badResponse(res.status))
+  }
 
   if (!res.ok) {
-    const e = payload?.error ?? {}
+    const e: ErrorBody = (payload as { error?: ErrorBody } | null)?.error ?? {}
     const err = new ApiError(
       res.status,
       e.code ?? "internal_error",
