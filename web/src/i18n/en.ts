@@ -141,6 +141,16 @@ export const en: typeof zh = {
       "role.manage": "Manage roles",
     } as Record<string, string>,
   },
+  routeError: {
+    notFound: "Page not found",
+    notFoundHint: "The address may be mistyped, or the page is no longer here.",
+    home: "Back to the overview",
+    updated: "This page has been updated",
+    updatedHint: "The system was just updated and this tab still has the old version. Reload to carry on; nothing saved is affected.",
+    broken: "Something went wrong on this page",
+    brokenHint: "Reloading usually fixes it. If it keeps happening, send the line below to an administrator.",
+    reload: "Reload page",
+  },
   assets: {
     title: "Assets",
     search: "Search or scan",

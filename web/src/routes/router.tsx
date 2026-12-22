@@ -1,18 +1,31 @@
-import { Navigate, createBrowserRouter, type RouteObject } from "react-router"
+import { Navigate, type RouteObject } from "react-router"
 
 import { AppShell } from "./AppShell"
 import { Login } from "./Login"
+import { NotFound, RouteError } from "./RouteError"
 
 /**
  * Management pages are lazy so they stay out of the initial chunk, which the
  * constitution caps at 500KB gzip.
  */
+// The table only. main.tsx builds the browser router from it; a test builds a
+// memory router from the same table, so what it exercises is what ships.
 export const routes: RouteObject[] = [
-  { path: "/login", Component: Login },
+  { path: "/login", Component: Login, errorElement: <RouteError /> },
   {
     path: "/",
     Component: AppShell,
+    // For a failure in the shell itself. Everything below is caught one level
+    // down, inside the shell, so the navigation stays on screen.
+    errorElement: <RouteError />,
     children: [
+      {
+        // Pathless: it only catches (W-6, 033 decision 264). A page that
+        // throws, or whose chunk is gone after a redeploy, shows a sentence
+        // and a reload button in the content column, not React Router's
+        // developer screen in place of the whole app.
+        errorElement: <RouteError />,
+        children: [
       { index: true, lazy: async () => ({ Component: (await import("./Overview")).Overview }) },
       {
         path: "assets",
@@ -65,8 +78,11 @@ export const routes: RouteObject[] = [
         lazy: async () => ({ Component: (await import("./TransferAudit")).TransferAudit }),
       },
       { path: "users", lazy: async () => ({ Component: (await import("./Users")).Users }) },
+          // Anything else is a page that is not there -- said inside the app,
+          // with a way back to the overview.
+          { path: "*", Component: NotFound },
+        ],
+      },
     ],
   },
 ]
-
-export const router = createBrowserRouter(routes)

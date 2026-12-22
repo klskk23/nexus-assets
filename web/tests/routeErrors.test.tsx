@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-import { screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { RouterProvider, createMemoryRouter } from "react-router"
 
@@ -14,10 +14,14 @@ import { renderWithProviders } from "@/test/renderWithProviders"
  * redeploy, when the old chunk names are gone from the server.
  */
 
-// The statuses page's chunk is gone, as it is after a redeploy.
-vi.mock("@/routes/Statuses", () => {
-  throw new TypeError("Failed to fetch dynamically imported module: /assets/Statuses-OLD.js")
-})
+// The statuses page's chunk is gone, as it is after a redeploy: reading the
+// page out of the import fails with the browser's own words. (Thrown from the
+// factory itself, vitest would wrap it in a message of its own.)
+vi.mock("@/routes/Statuses", () => ({
+  get Statuses() {
+    throw new TypeError("Failed to fetch dynamically imported module: /assets/Statuses-OLD.js")
+  },
+}))
 
 const get = vi.fn()
 vi.mock("@/lib/api", async () => {
@@ -25,9 +29,26 @@ vi.mock("@/lib/api", async () => {
   return { ...actual, api: { get: (p: string) => get(p), post: vi.fn(), patch: vi.fn(), del: vi.fn() } }
 })
 
+// A data router builds a Request per navigation with an AbortSignal, and
+// jsdom's AbortSignal is not the class Node's Request accepts. The signal only
+// cancels loaders, which this route table has none of, so it is dropped here.
+const NodeRequest = globalThis.Request
+class SignalFreeRequest extends NodeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    const { signal: _signal, ...rest } = init ?? {}
+    void _signal
+    super(input, rest)
+  }
+}
+
 beforeEach(() => {
+  vi.stubGlobal("Request", SignalFreeRequest)
   get.mockReset()
   get.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 function at(path: string) {
@@ -45,7 +66,7 @@ describe("route errors (W-6)", () => {
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument()
     expect(screen.queryByText(/Unexpected Application Error/)).not.toBeInTheDocument()
     await user.click(screen.getByRole("link", { name: "回到概览" }))
-    expect(router.state.location.pathname).toBe("/")
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"))
   })
 
   it("a page whose code is gone after a redeploy asks for a reload", async () => {
@@ -57,6 +78,5 @@ describe("route errors (W-6)", () => {
     expect(screen.queryByText(/Failed to fetch dynamically imported module/)).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "刷新页面" }))
     expect(reload).toHaveBeenCalled()
-    vi.unstubAllGlobals()
   })
 })

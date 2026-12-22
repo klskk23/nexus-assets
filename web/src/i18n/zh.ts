@@ -126,6 +126,16 @@ export const zh = {
       "role.manage": "管理角色",
     } as Record<string, string>,
   },
+  routeError: {
+    notFound: "找不到这个页面",
+    notFoundHint: "地址可能写错了，或者这一页已经不在了。",
+    home: "回到概览",
+    updated: "页面已更新",
+    updatedHint: "系统刚刚更新过，这个标签页里还是旧版本。刷新后即可继续，已保存的内容不受影响。",
+    broken: "这一页出错了",
+    brokenHint: "刷新通常能解决。如果反复出现，请把下面这行信息发给管理员。",
+    reload: "刷新页面",
+  },
   assets: {
     title: "资产",
     // The label is read out, the placeholder is what people see -- the long
