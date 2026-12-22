@@ -146,3 +146,25 @@ describe("the account block", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
   })
 })
+
+// W-10. The account still says "zh" -- the PATCH that records the new choice
+// has not landed, or /me was read before it did -- and switching to English
+// remounts the shell. The remounted shell applied the account's language
+// again, and the page bounced back to Chinese.
+describe("a switch the account has not caught up with", () => {
+  afterEach(() => {
+    delete (user as { lang?: string }).lang
+  })
+
+  it("stays switched", async () => {
+    Object.assign(user, { lang: "zh" })
+    const u = userEvent.setup()
+    renderShell()
+    await pickLanguage(u, "English")
+    await waitFor(() => expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument())
+    // Give the remounted shell every chance to apply the stale value.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument()
+    expect(getLang()).toBe("en")
+  })
+})
