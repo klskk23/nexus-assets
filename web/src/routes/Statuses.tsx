@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { WarningCircle } from "@phosphor-icons/react"
 
+import { notify } from "@/lib/notify"
 import { api, ApiError } from "@/lib/api"
 import type { Status, StatusUsage } from "@/lib/types"
 import { t, tMeta, tStatuses } from "@/i18n"
@@ -82,8 +83,9 @@ export function Statuses() {
   const save = useMutation({
     mutationFn: (v: Status) =>
       api.patch(`/statuses/${v.key}`, { label: v.label, color: v.color }),
-    onSuccess: () => {
+    onSuccess: (_, v) => {
       invalidate()
+      notify.success(t.common.didSave(v.label))
       setEditing(null)
     },
     onError: (e) => setNotice(e instanceof ApiError ? e.message : t.common.error),
@@ -95,6 +97,7 @@ export function Statuses() {
     onSuccess: () => {
       setNotice(null)
       invalidate()
+      notify.success(t.common.didDeleteOne)
     },
     onError: (e) => setNotice(e instanceof ApiError ? e.message : t.common.error),
   })

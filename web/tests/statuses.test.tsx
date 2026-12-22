@@ -10,6 +10,15 @@ import { chooseFromMenu, openMenu } from "@/test/menu"
 import { statusList } from "./fixtures/statuses"
 import type { Status, StatusUsage } from "@/lib/types"
 
+const toastSuccess = vi.fn()
+vi.mock("sonner", async () => {
+  const actual = await vi.importActual<typeof import("sonner")>("sonner")
+  return {
+    ...actual,
+    toast: Object.assign(vi.fn(), { ...actual.toast, success: (m: string) => toastSuccess(m) }),
+  }
+})
+
 const get = vi.fn()
 const post = vi.fn()
 const patch = vi.fn()
@@ -45,6 +54,7 @@ function route(usage: Record<string, StatusUsage> = {}) {
 }
 
 beforeEach(() => {
+  toastSuccess.mockReset()
   get.mockReset().mockImplementation(route())
   post.mockReset().mockResolvedValue({})
   patch.mockReset().mockResolvedValue({})
@@ -129,6 +139,8 @@ describe("Statuses page", () => {
         terminal: true,
       }),
     )
+    // C-1: a write says it worked.
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("已新建"))
   })
 
   it("states how many events mention a status before it is deleted", async () => {
@@ -150,6 +162,7 @@ describe("Statuses page", () => {
     await user.type(within(dialog).getByRole("textbox"), "on_loan")
     await user.click(confirm)
     await waitFor(() => expect(del).toHaveBeenCalledWith("/statuses/on_loan"))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("已删除"))
   })
 
   it("surfaces a refusal above the table rather than inside the create dialog", async () => {

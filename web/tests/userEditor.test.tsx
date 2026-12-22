@@ -8,6 +8,15 @@ import { listed } from "@/test/listing"
 import { ApiError } from "@/lib/api"
 import { choose } from "@/test/choose"
 
+const toastSuccess = vi.fn()
+vi.mock("sonner", async () => {
+  const actual = await vi.importActual<typeof import("sonner")>("sonner")
+  return {
+    ...actual,
+    toast: Object.assign(vi.fn(), { ...actual.toast, success: (m: string) => toastSuccess(m) }),
+  }
+})
+
 const get = vi.fn()
 const post = vi.fn()
 const patch = vi.fn()
@@ -47,6 +56,7 @@ function route(p: string) {
 }
 
 beforeEach(() => {
+  toastSuccess.mockReset()
   get.mockReset().mockImplementation(route)
   post.mockReset().mockResolvedValue({})
   patch.mockReset().mockResolvedValue({})
@@ -81,6 +91,8 @@ describe("the account editor", () => {
     await user.click(within(dialog).getByRole("button", { name: "保存" }))
 
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/users/u2", { name: "回来了" }))
+    // C-1: a write says it worked.
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("已保存「回来了」"))
   })
 
   // Disabling was one-way in the interface: an account stopped by a misclick

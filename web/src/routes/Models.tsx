@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { ProductModelRow, VendorRow } from "@/lib/metaTypes"
 import { usePermissions } from "@/features/auth/usePermissions"
 import { t, tMeta } from "@/i18n"
@@ -122,9 +123,10 @@ export function Models() {
         note: m.note ?? "",
         attr_defaults: m.attr_defaults ?? {},
       }),
-    onSuccess: () => {
+    onSuccess: (_, m) => {
       queryClient.invalidateQueries({ queryKey: ["models"] })
       queryClient.invalidateQueries({ queryKey: ["model-counts"] })
+      notify.success(t.common.didSave(m.name))
       setEditing(null)
     },
     onError: fail,
@@ -138,9 +140,10 @@ export function Models() {
         note: m.note ?? "",
         attr_defaults: m.attr_defaults ?? {},
       }),
-    onSuccess: () => {
+    onSuccess: (_, m) => {
       queryClient.invalidateQueries({ queryKey: ["models"] })
       queryClient.invalidateQueries({ queryKey: ["model-counts"] })
+      notify.success(t.common.didCreate(m.name))
       setCreating(null)
     },
     onError: fail,
@@ -154,6 +157,7 @@ export function Models() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["models"] })
       queryClient.invalidateQueries({ queryKey: ["model-counts"] })
+      notify.success(t.common.didDeleteOne)
       setEditing(null)
     },
     onError: fail,

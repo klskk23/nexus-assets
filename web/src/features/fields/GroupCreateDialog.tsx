@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { WarningCircle } from "@phosphor-icons/react"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { Category } from "@/lib/types"
 import type { ProductModelRow, VendorRow } from "@/lib/metaTypes"
 import { t, tMeta } from "@/i18n"
@@ -52,6 +53,7 @@ export function GroupCreateDialog({ onClose }: { onClose: () => void }) {
       api.post("/field-groups", { name, field_ids: members, ...bindingBody(binds) }),
     onSuccess: () => {
       invalidateSchema(queryClient)
+      notify.success(t.common.didCreate(name))
       onClose()
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),

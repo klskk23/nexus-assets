@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { ALLOWED_PARENTS, PARENT_REQUIRED, type EntityType, type HolderEntity } from "@/lib/types"
 import { t, tMeta } from "@/i18n"
 import { SearchSelect } from "@/features/common/SearchSelect"
@@ -55,6 +56,7 @@ export function HolderCreateDialog({ holders, onClose }: Props) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["holders"] })
       queryClient.invalidateQueries({ queryKey: ["holder-counts"] })
+      notify.success(t.common.didCreate(name))
       onClose()
     },
   })

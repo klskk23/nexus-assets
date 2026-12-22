@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { WarningCircle } from "@phosphor-icons/react"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { t, tMeta } from "@/i18n"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -27,6 +28,7 @@ export function VendorCreateDialog({ onClose }: { onClose: () => void }) {
     mutationFn: () => api.post("/vendors", { name }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["vendors"] })
+      notify.success(t.common.didCreate(name))
       onClose()
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),

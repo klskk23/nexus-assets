@@ -3,6 +3,7 @@ import { Hint } from "@/features/common/Hint"
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { notify } from "@/lib/notify"
 import { api, ApiError } from "@/lib/api"
 import type { Role } from "@/lib/types"
 import { t, tMeta } from "@/i18n"
@@ -35,6 +36,7 @@ export function Roles() {
     onSuccess: () => {
       setBanner(null)
       queryClient.invalidateQueries({ queryKey: ["roles"] })
+      notify.success(t.common.didDeleteOne)
     },
     // Refusing to delete a role people are still on is the point, so the
     // reason has to reach the screen.

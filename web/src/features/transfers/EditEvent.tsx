@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { HolderEntity, User } from "@/lib/types"
 import type { Transfer } from "@/lib/transferTypes"
 import { t, tTransfer } from "@/i18n"
@@ -58,6 +59,7 @@ export function EditEvent({ event, assetID, onClose }: Props) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["timeline", assetID] })
       queryClient.invalidateQueries({ queryKey: ["asset", assetID] })
+      notify.success(t.common.didCorrect)
       onClose()
     },
     onError: (err) => setBanner(err instanceof ApiError ? err.message : t.common.error),

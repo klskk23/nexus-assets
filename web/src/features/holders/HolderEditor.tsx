@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { ALLOWED_PARENTS, PARENT_REQUIRED, type HolderEntity, type HolderUsage } from "@/lib/types"
 import { t, tMeta } from "@/i18n"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
@@ -66,9 +67,10 @@ export function HolderEditor({ holder, holders, onClose }: Props) {
   })
 
   const fail = (e: unknown) => setRefusal(refusalOf(e))
-  const done = () => {
+  const done = (message: string) => {
     queryClient.invalidateQueries({ queryKey: ["holders"] })
     queryClient.invalidateQueries({ queryKey: ["holder-counts"] })
+    notify.success(message)
     onClose()
   }
 
@@ -81,13 +83,13 @@ export function HolderEditor({ holder, holders, onClose }: Props) {
         // this dialog is where a parent gets cleared.
         parent_id: draft.parent_id,
       }),
-    onSuccess: done,
+    onSuccess: () => done(t.common.didSave(draft.name)),
     onError: fail,
   })
 
   const remove = useMutation({
     mutationFn: () => api.del(`/holders/${holder.id}`),
-    onSuccess: done,
+    onSuccess: () => done(t.common.didDelete(holder.name)),
     onError: fail,
   })
 

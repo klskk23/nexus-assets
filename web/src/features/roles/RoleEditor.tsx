@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { Role } from "@/lib/types"
 import { t, tMeta } from "@/i18n"
 import { PERMISSIONS, usePermissions, type Permission } from "@/features/auth/usePermissions"
@@ -57,6 +58,7 @@ export function RoleEditor({ role, onClose }: Props) {
       queryClient.invalidateQueries({ queryKey: ["roles"] })
       // The account's own permissions may have just changed under it.
       queryClient.invalidateQueries({ queryKey: ["me"] })
+      notify.success(t.common.didSave(name))
       onClose()
     },
     onError: (e) => setBanner(e instanceof ApiError ? e.message : t.common.error),
@@ -70,6 +72,7 @@ export function RoleEditor({ role, onClose }: Props) {
     mutationFn: () => api.del(`/roles/${role.id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roles"] })
+      notify.success(t.common.didDelete(role.name))
       onClose()
     },
     onError: (e) => setBanner(e instanceof ApiError ? e.message : t.common.error),

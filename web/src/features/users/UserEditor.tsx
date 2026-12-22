@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { Role, User } from "@/lib/types"
 import { t, tMeta } from "@/i18n"
 import { usePermissions } from "@/features/auth/usePermissions"
@@ -87,6 +88,7 @@ export function UserEditor({ user, roles, onClose }: Props) {
     onSuccess: () => {
       setBanner(null)
       refresh()
+      notify.success(t.common.didSave(name))
       onClose()
     },
     // The two requests are not one transaction: a refused role can follow a
@@ -100,9 +102,10 @@ export function UserEditor({ user, roles, onClose }: Props) {
 
   const setEnabled = useMutation({
     mutationFn: (enabled: boolean) => api.patch(`/users/${user.id}`, { disable: !enabled }),
-    onSuccess: () => {
+    onSuccess: (_, enabled) => {
       setBanner(null)
       refresh()
+      notify.success(enabled ? t.common.didEnable(user.name) : t.common.didDisable(user.name))
       onClose()
     },
     onError: refuse,

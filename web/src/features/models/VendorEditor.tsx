@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { VendorRow } from "@/lib/metaTypes"
 import { t, tMeta } from "@/i18n"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
@@ -47,6 +48,7 @@ export function VendorEditor({ vendor, onClose }: { vendor: VendorRow; onClose: 
       queryClient.invalidateQueries({ queryKey: ["vendors"] })
       // Every model carries its vendor's name, joined on read.
       queryClient.invalidateQueries({ queryKey: ["models"] })
+      notify.success(t.common.didSave(name))
       onClose()
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),
@@ -60,6 +62,7 @@ export function VendorEditor({ vendor, onClose }: { vendor: VendorRow; onClose: 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["vendors"] })
       queryClient.invalidateQueries({ queryKey: ["models"] })
+      notify.success(t.common.didDelete(vendor.name))
       onClose()
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),

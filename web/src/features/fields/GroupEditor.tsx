@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { Category } from "@/lib/types"
 import type {
   FieldDefinitionRow,
@@ -213,6 +214,7 @@ export function GroupEditor({
     },
     onSuccess: () => {
       invalidateSchema(queryClient)
+      notify.success(t.common.didSave(draft.name))
       onClose()
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : t.common.error),

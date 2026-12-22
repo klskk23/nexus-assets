@@ -3,6 +3,7 @@ import { Fragment, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { ApiError } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import { t } from "@/i18n"
 import { cn } from "cn"
 import { StateBoundary } from "@/components/StateBoundary"
@@ -186,6 +187,7 @@ export function CrudPage<T extends { id: string }>({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [queryKey] })
       setOpen(false)
+      notify.success(t.common.didCreateOne)
       onCreated()
     },
   })

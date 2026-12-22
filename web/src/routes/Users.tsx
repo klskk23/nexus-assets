@@ -2,6 +2,7 @@ import { WarningCircle } from "@phosphor-icons/react"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { notify } from "@/lib/notify"
 import { api, ApiError } from "@/lib/api"
 import type { Role, User } from "@/lib/types"
 import { usePermissions } from "@/features/auth/usePermissions"
@@ -44,6 +45,7 @@ export function Users() {
     onSuccess: () => {
       setBanner(null)
       queryClient.invalidateQueries({ queryKey: ["users"] })
+      notify.success(t.common.didDisableAccount)
     },
     // Refusing to disable someone who still owns devices is the point, so the
     // reason has to reach the screen rather than vanish.

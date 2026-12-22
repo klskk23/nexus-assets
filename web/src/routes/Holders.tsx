@@ -3,8 +3,9 @@ import { useParams, useSearchParams } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type { HolderEntity } from "@/lib/types"
-import { tMeta } from "@/i18n"
+import { t, tMeta } from "@/i18n"
 import { usePermissions } from "@/features/auth/usePermissions"
 import { StateBoundary } from "@/components/StateBoundary"
 import { PageHeader } from "@/features/common/PageHeader"
@@ -77,6 +78,7 @@ export function Holders() {
     onSuccess: () => {
       setStockRefusal(null)
       queryClient.invalidateQueries({ queryKey: ["holders"] })
+      notify.success(t.common.didSetDefaultStock)
     },
     // The server refuses this for reasons the client cannot know in advance --
     // devices still referencing the current one, for instance. Swallowing it
