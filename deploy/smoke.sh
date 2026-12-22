@@ -373,6 +373,15 @@ echo "$STATUS_COUNTS" | grep -q '"total":2'
 test "$(curl -s -o /dev/null -w '%{http_code}' \
   "http://127.0.0.1:$PORT/api/assets/status-counts" )" = 401
 
+# How long a device has been in its status (033 decision 266) rides on the
+# detail response, read off the movement log.
+say "a device's detail says since when it is in its status"
+SOME_ASSET="$(curl -fsS "http://127.0.0.1:$PORT/api/assets?limit=1" -H "Authorization: Bearer $TOKEN" \
+  | sed -n 's/.*"items":\[{"id":"\([^"]*\)".*/\1/p')"
+test -n "$SOME_ASSET"
+curl -fsS "http://127.0.0.1:$PORT/api/assets/$SOME_ASSET" -H "Authorization: Bearer $TOKEN" \
+  | grep -q '"status_since":"'
+
 # Saved views (033 decision 258): migration 026 built the table, and a round
 # trip through the routes proves they are in this binary. Paging is dropped.
 say "a saved view can be created, listed and deleted"

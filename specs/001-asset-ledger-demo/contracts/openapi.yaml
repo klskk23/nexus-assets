@@ -286,12 +286,31 @@ paths:
     get:
       tags: [assets]
       summary: 资产详情。含已归档信息项的取值
+      description: >
+        返回 `{asset, value_history, status_since}`（此前合约写成裸 `Asset`，与实现不符，033 一并更正）。
+        `status_since`（033 决策 266）是设备进入当前状态的时间：取最近一条改变了状态的流转
+        （或建档那条）的 `created_at`；同一状态内换持有方不重新计时。不加字段、不加迁移。
+        若那条流转的目标状态与当前状态不一致（不应发生），返回 null —— 宁可不显示天数，也不显示错的。
       responses:
         "200":
           description: OK
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Asset" }
+              schema:
+                type: object
+                required: [asset, value_history, status_since]
+                properties:
+                  asset: { $ref: "#/components/schemas/Asset" }
+                  value_history:
+                    type: array
+                    description: 退役的唯一值（换过主板的旧 MAC 等）
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string }
+                        value: { type: string }
+                        archived_at: { type: string, format: date-time }
+                  status_since: { type: string, format: date-time, nullable: true }
         "404": { $ref: "#/components/responses/Error" }
     patch:
       tags: [assets]

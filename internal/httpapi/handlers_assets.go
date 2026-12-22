@@ -289,7 +289,12 @@ func (s *Server) getAsset(c *gin.Context) {
 	if history == nil {
 		history = []asset.HistoricValue{}
 	}
-	c.JSON(http.StatusOK, gin.H{"asset": items[0], "value_history": history})
+	since, err := s.assets.StatusSince(c.Request.Context(), a.ID, a.Status)
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"asset": items[0], "value_history": history, "status_since": since})
 }
 
 func (s *Server) deleteAsset(c *gin.Context) {

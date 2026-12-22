@@ -168,6 +168,40 @@ func (s *Service) StatusCounts(ctx context.Context, f ListFilter) ([]StatusCount
 	return out, err
 }
 
+// StatusSince is when the device entered the status it is in (033 decision
+// 266): the newest event that changed its status, or the one that created it.
+//
+// Read off the movement log rather than stored, so there is no column to keep
+// in step and nothing to migrate. Every status change writes an event
+// (recordMove), and a correction to the newest event rewrites that event's
+// to_status in place -- so "changed" is judged on the event as it stands now.
+//
+// nil when the newest such event does not end in the current status. That
+// should not happen, and when it does the honest answer is "not known": a
+// date that belongs to some other status would put a wrong number of days on
+// the page.
+func (s *Service) StatusSince(ctx context.Context, id string, current model.AssetStatus) (*time.Time, error) {
+	var to, at string
+	err := s.db.ReadDB().QueryRowContext(ctx,
+		`SELECT to_status, created_at FROM asset_transfers
+		 WHERE asset_id = ? AND (from_status IS NULL OR from_status <> to_status)
+		 ORDER BY created_at DESC, rowid DESC LIMIT 1`, id).Scan(&to, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("status since: %w", err)
+	}
+	if model.AssetStatus(to) != current {
+		return nil, nil
+	}
+	t, err := store.ParseTime(at)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // ErrTooMany refuses a request for more devices than one operation takes.
 var ErrTooMany = errors.New("too many devices for one operation")
 

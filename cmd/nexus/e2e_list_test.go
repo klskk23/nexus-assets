@@ -39,6 +39,12 @@ func TestE2EStatusTabsFollowTheStock(t *testing.T) {
 	a.must(http.StatusCreated, http.MethodPost, "/api/transfers",
 		map[string]any{"asset_ids": []string{routers[0]}, "to_status": "in_repair"})
 
+	// The device page counts the days from the event that sent it there.
+	detail := a.must(http.StatusOK, http.MethodGet, "/api/assets/"+routers[0], nil).json()
+	if detail.str("status_since") == "" || detail.obj("asset").str("status") != "in_repair" {
+		t.Errorf("a device in repair says since when: %v", detail)
+	}
+
 	inRouters := "category_id=" + url.QueryEscape(w.category)
 	counts, total := a.statusCounts(inRouters + "&status=in_stock")
 	if counts["in_stock"] != 2 || counts["in_repair"] != 1 || total != 3 {
