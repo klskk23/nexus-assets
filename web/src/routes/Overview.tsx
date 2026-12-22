@@ -163,7 +163,7 @@ export function Overview() {
                   // The bar in the status's own bar tone: the one distribution
                   // whose fill is allowed to be a status colour, because it is
                   // about a status.
-                  bar: `status-${statuses.color(s.status)} bg-[var(--status-line)]`,
+                  bar: `status-${statuses.color(s.status)} [--bar:var(--status-line)]`,
                 }))}
                 rowLabel={(r) => `${statuses.label(r.id)} ${r.count} ${tOverview.unit}`}
                 onSelect={(id) => navigate(`/assets?status=${id}`)}
@@ -239,7 +239,7 @@ export function Overview() {
                       label: o.name,
                       count: o.count,
                       // Quantity, not action: the neutral step (handoff §2).
-                      bar: "bg-neutral-500",
+                      bar: "[--bar:var(--color-neutral-500)]",
                     }))}
                     rowLabel={(r) => `${r.label} ${r.count} ${tOverview.unit}`}
                     onSelect={(id) => navigate(`/assets?owner_id=${id}`)}

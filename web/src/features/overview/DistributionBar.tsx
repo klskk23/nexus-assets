@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import { TruncatedTip, useTruncated } from "@/features/common/Ellipsis"
 
+import { Progress } from "@/components/ui/progress"
 import { cn } from "cn"
 
 export interface BarRow {
@@ -10,10 +11,13 @@ export interface BarRow {
   label: ReactNode
   count: number
   /**
-   * The fill's colour, as a class. The handoff gives each distribution its
-   * own: a status row takes that status's bar tone (`status-<slot>` plus
-   * `bg-[var(--status-line)]`), categories the accent's 600 step, owners
-   * neutral-500. Absent means the category fill.
+   * The fill's colour, as a class that sets `--bar`. The handoff gives each
+   * distribution its own: a status row takes that status's bar tone
+   * (`status-<slot> [--bar:var(--status-line)]`), categories the accent's 600
+   * step, owners neutral-500. Absent means the category fill.
+   *
+   * A variable rather than a background class because the fill is drawn by
+   * Progress's indicator, one element down from where the class lands.
    */
   bar?: string
 }
@@ -115,19 +119,22 @@ function Row({
         </span>
         {/* aria-hidden: the button's own label already says the name and the
             count, and a track read out as well would say it a second time. */}
-        <span aria-hidden className="bg-neutral-900 h-1.5 overflow-hidden rounded-[3px]">
-          {/* display:block, not inline: a percentage width on an inline box
-              is ignored and every bar would come out the width of nothing.
-              min-width so a row with one device is still a mark rather than
-              a hairline that looks like zero -- but not at zero itself,
-              where a mark would be claiming there is a little of something
-              there. */}
-          {count > 0 && (
-            <span
-              className={cn("block h-full min-w-1 rounded-[3px]", bar ?? "bg-accent-600")}
-              style={{ width: `${(count / largest) * 100}%` }}
-            />
-          )}
+        {/* The track is shadcn's Progress (C-2): the one computed style a
+            proportional bar needs lives in that vendored component, not here.
+            aria-hidden: the button's own label already says the name and the
+            count, and a progress bar read out as well would say it twice.
+            A row with one device still shows a mark rather than a hairline
+            that looks like zero -- but not at zero itself, where a mark would
+            claim there is a little of something there. */}
+        <span aria-hidden className="contents">
+          <Progress
+            value={count > 0 ? Math.max((count / largest) * 100, 2) : 0}
+            className={cn(
+              "h-1.5 rounded-[3px] [--bar:var(--color-accent-600)]",
+              "[&>[data-slot=progress-indicator]]:rounded-[3px] [&>[data-slot=progress-indicator]]:bg-[var(--bar)]",
+              bar,
+            )}
+          />
         </span>
         <span className="text-neutral-300 text-right tabular-nums">{count}</span>
       </button>

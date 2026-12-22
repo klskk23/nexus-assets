@@ -15,7 +15,7 @@ import {
 import { copyText } from "@/lib/clipboard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { tConfirm } from "@/i18n"
 
 interface Props {
@@ -108,7 +108,10 @@ export function ConfirmDialog({
         </AlertDialogHeader>
 
         {requirePhrase !== undefined && (
-          <div className="grid gap-2">
+          // A Field, not a div and a Label (C-4): the form layout this
+          // product's other inputs use, so the phrase box reads and spaces
+          // like them.
+          <Field className="gap-2">
             {/* The phrase sits inside the sentence, in mono and selectable as
                 one piece, with the copy verb at the row's end (handoff
                 §弹窗 d09). The phrase is here to be read and retyped, but a
@@ -120,7 +123,7 @@ export function ConfirmDialog({
                   inside a label is one of the things the label labels. */}
               {/* block, not the Label's flex: the sentence has to flow as
                   prose around the code, not stand in three columns. */}
-              <Label htmlFor="confirm-phrase" className="block min-w-0 flex-1 leading-snug">
+              <FieldLabel htmlFor="confirm-phrase" className="block min-w-0 flex-1 leading-snug">
                 {phraseLabel ?? (
                   <>
                     {tConfirm.typeBefore}{" "}
@@ -130,7 +133,7 @@ export function ConfirmDialog({
                     {tConfirm.typeAfter}
                   </>
                 )}
-              </Label>
+              </FieldLabel>
               <Button
                 type="button"
                 variant="ghost"
@@ -147,9 +150,7 @@ export function ConfirmDialog({
             </div>
             {/* Reporting the failure rather than swallowing it: a button that
                 does nothing reads as broken, which is exactly what it was. */}
-            {copied === false && (
-              <p className="text-muted-foreground text-xs">{tConfirm.copyFailed}</p>
-            )}
+            {copied === false && <FieldDescription>{tConfirm.copyFailed}</FieldDescription>}
             <Input
               id="confirm-phrase"
               className="font-mono text-[13px]"
@@ -157,7 +158,7 @@ export function ConfirmDialog({
               onChange={(e) => setTyped(e.target.value)}
               autoComplete="off"
             />
-          </div>
+          </Field>
         )}
 
         <AlertDialogFooter>

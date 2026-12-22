@@ -11,6 +11,10 @@ function Progress({
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
+      // Upstream takes `value` for the indicator and never hands it to the
+      // root, so Radix announced every bar as indeterminate, with no
+      // aria-valuenow. Passed through.
+      value={value}
       className={cn(
         "relative h-1 w-full overflow-hidden rounded-sm bg-neutral-900",
         className

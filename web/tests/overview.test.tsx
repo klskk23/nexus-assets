@@ -160,22 +160,17 @@ describe("Overview", () => {
     expect(within(bar).getByText("62")).toBeInTheDocument()
   })
 
-  // A percentage width on an inline box is ignored, which would draw every
-  // category the same length and be wrong without ever looking broken.
+  // Each track is a Progress whose value is the row's share of the largest
+  // (C-2: the proportion is a value, not an inline width). The largest fills
+  // the track; a smaller one fills its share.
   it("fills each track in proportion to the largest category", async () => {
-    const { container } = renderWithProviders(<Overview />)
+    renderWithProviders(<Overview />)
     await screen.findByText("类别分布")
 
-    const fill = await waitFor(() => {
-      const el = container.querySelector("[style*='width']")
-      expect(el).not.toBeNull()
-      return el as HTMLElement
-    })
-    // The class, not the computed style: this suite runs with css disabled, so
-    // jsdom computes nothing for a Tailwind utility and the check would pass on
-    // an element that has no display at all.
-    expect(fill.className).toContain("block")
-    expect(fill.style.width).toBe("100%")
+    const bars = await screen.findAllByRole("progressbar", { hidden: true })
+    const values = bars.map((b) => Number(b.getAttribute("aria-valuenow") ?? b.dataset.value ?? NaN))
+    expect(Math.max(...values)).toBe(100)
+    expect(values.every((v) => v >= 0 && v <= 100)).toBe(true)
   })
 
   // The list it replaced was clickable; losing that would be a step back. It is

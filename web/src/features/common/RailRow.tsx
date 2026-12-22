@@ -48,6 +48,13 @@ export function RailRow({
 }: Props) {
   const { ref, isTruncated } = useTruncated<HTMLSpanElement>()
 
+  // 16px a level, as fixed spacers rather than a computed margin (C-2: no
+  // inline style). A category tree has no depth limit, so this is not a
+  // lookup of a few margin classes; it is one w-4 per level.
+  const indent = Array.from({ length: depth }, (_, i) => (
+    <span key={i} aria-hidden className="w-4 shrink-0" />
+  ))
+
   return (
     <div className="flex items-center">
       {folded === undefined ? (
@@ -58,18 +65,23 @@ export function RailRow({
          * holder rail, where a company has children and a standalone warehouse
          * does not -- reads as two ragged columns. The indent is supposed to
          * mean depth and nothing else. */
-        <span aria-hidden className="size-6 shrink-0" style={{ marginInlineStart: depth * 16 }} />
+        <>
+          {indent}
+          <span aria-hidden className="size-6 shrink-0" />
+        </>
       ) : (
-        <button
-          type="button"
-          onClick={onFold}
-          aria-label={foldLabel}
-          aria-expanded={!folded}
-          className="text-muted-foreground hover:text-foreground grid size-6 shrink-0 place-items-center rounded-md"
-          style={{ marginInlineStart: depth * 16 }}
-        >
-          {folded ? <CaretRight className="size-3.5" /> : <CaretDown className="size-3.5" />}
-        </button>
+        <>
+          {indent}
+          <button
+            type="button"
+            onClick={onFold}
+            aria-label={foldLabel}
+            aria-expanded={!folded}
+            className="text-muted-foreground hover:text-foreground grid size-6 shrink-0 place-items-center rounded-md"
+          >
+            {folded ? <CaretRight className="size-3.5" /> : <CaretDown className="size-3.5" />}
+          </button>
+        </>
       )}
       <TruncatedTip text={label} isTruncated={isTruncated}>
         <Link
