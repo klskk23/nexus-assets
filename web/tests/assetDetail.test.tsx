@@ -241,7 +241,11 @@ describe("AssetDetail", () => {
     await openEdit(user)
 
     await user.click(screen.getByRole("button", { name: "保存" }))
-    expect(await screen.findByRole("status")).toHaveTextContent("他人已修改这条记录，请刷新后重试")
+    // In the dialog, on top of the draft it is about -- not on the page
+    // behind it, in the banner that also says "saved".
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "他人已修改这条记录，请刷新后重试",
+    )
   })
 
   it("retains its edit draft after schema_stale and refreshes only the schema before a manual resubmit", async () => {

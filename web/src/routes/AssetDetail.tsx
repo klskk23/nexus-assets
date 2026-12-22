@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
 import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError, type FieldErrors } from "@/lib/api"
+import { errorText } from "@/lib/notify"
 import type { Asset, Category, CategorySchema, HolderEntity, User } from "@/lib/types"
 import type { ProductModelRow } from "@/lib/metaTypes"
 import { NONE } from "@/lib/select"
@@ -87,6 +88,10 @@ export function AssetDetail() {
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [banner, setBanner] = useState<string | null>(null)
+  // A save's failure that belongs to no single field. Inside the dialog,
+  // because the dialog is where the draft is and the page behind it is
+  // aria-hidden while it is open.
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Transfer | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [schemaStale, setSchemaStale] = useState(false)
@@ -147,6 +152,7 @@ export function AssetDetail() {
   }, [asset])
 
   const save = useMutation({
+    onMutate: () => setSaveError(null),
     mutationFn: () =>
       api.patch<Asset>(`/assets/${id}`, {
         category_id: asset!.category_id,
@@ -180,20 +186,17 @@ export function AssetDetail() {
       invalidateAssets(queryClient)
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        const fields = err.fields ?? {}
-        setFieldErrors(fields)
-        // A stale version is not something to retry silently: someone else's
-        // edit would be overwritten. Say so and make the user reload.
-        setBanner(err.message)
-        // Where the message can be read decides where the dialog goes. A
-        // field-level rejection is readable beside the input that caused it,
-        // so the form stays open on it. Anything about the record as a whole
-        // -- a stale version, a refused permission -- has nowhere to sit in
-        // the form, and its banner is on the page, which a modal hides.
-        if (err.code === "schema_stale") setSchemaStale(true)
-        else if (Object.keys(fields).length === 0) setEditOpen(false)
-      }
+      // W-7: every failure is said, and the dialog stays open on the draft.
+      // It used to close on anything that was not about one field and report
+      // on the page -- in the green "saved" banner -- and to say nothing at
+      // all about a failure that was not a refusal. A field-level rejection
+      // is read beside its input; anything else, a stale version included,
+      // is read at the top of the dialog. Nothing is retried silently: a stale
+      // version means someone else's edit would be overwritten.
+      const fields = err instanceof ApiError ? (err.fields ?? {}) : {}
+      setFieldErrors(fields)
+      if (err instanceof ApiError && err.code === "schema_stale") setSchemaStale(true)
+      setSaveError(Object.keys(fields).length > 0 ? null : errorText(err))
     },
   })
 
@@ -545,19 +548,19 @@ export function AssetDetail() {
                     <DialogDescription>{t.assets.editAttrsHint}</DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-6">
-                    {schemaStale && <Alert variant="destructive"><AlertDescription className="grid gap-2">
-                      {banner}
-                      <Button variant="outline" disabled={schema.isFetching} onClick={async () => {
+                    {saveError && <Alert variant="destructive"><AlertDescription className="grid gap-2">
+                      {saveError}
+                      {schemaStale && <Button variant="outline" disabled={schema.isFetching} onClick={async () => {
                         const result = await schema.refetch()
                         if (result.isSuccess) {
                           setSchemaStale(false)
-                          setBanner(null)
+                          setSaveError(null)
                         } else {
-                          setBanner(result.error instanceof ApiError ? result.error.message : t.common.error)
+                          setSaveError(errorText(result.error))
                         }
                       }}>
                         {schema.isFetching && <Spinner aria-hidden />}{t.assets.refreshSchema}
-                      </Button>
+                      </Button>}
                     </AlertDescription></Alert>}
                     {/* A sentence that belongs to the device and to no category's
                   schema: the scratch on the lid, the trial it is out on. It
