@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { Check, Copy } from "@phosphor-icons/react"
 import { Link } from "react-router"
 
 import { api, ApiError, blockerKey, type Blocker, type Referrer } from "@/lib/api"
@@ -15,7 +16,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { copyText } from "@/lib/clipboard"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -84,6 +86,8 @@ export function FieldDeleteDialog({
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
   const [typed, setTyped] = useState("")
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const phraseRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let obsolete = false
@@ -220,11 +224,31 @@ export function FieldDeleteDialog({
         )}
 
         {preview && !loading && (
-          <Field>
-            <FieldLabel htmlFor="field-delete-phrase" className="block leading-snug">
-              {tConfirm.typeBefore} <code className="text-foreground font-mono select-all">{field.key}</code>{" "}
-              {tConfirm.typeAfter}
-            </FieldLabel>
+          <Field className="gap-2">
+            {/* The key can be copied in one press, as in every other confirm
+                (docs/rules/web-tables.md): a key copied off the page by hand
+                is a typo waiting to happen. */}
+            <div className="flex items-center gap-2">
+              <FieldLabel htmlFor="field-delete-phrase" className="block min-w-0 flex-1 leading-snug">
+                {tConfirm.typeBefore}{" "}
+                <code ref={phraseRef} className="text-foreground font-mono select-all">
+                  {field.key}
+                </code>{" "}
+                {tConfirm.typeAfter}
+              </FieldLabel>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-neutral-400 h-auto px-1.5 py-px text-[11px]"
+                aria-label={tConfirm.copyPhrase}
+                onClick={async () => setCopied(await copyText(field.key, phraseRef.current))}
+              >
+                {copied === true ? <Check /> : <Copy />}
+                {copied === true ? tConfirm.copied : tConfirm.copy}
+              </Button>
+            </div>
+            {copied === false && <FieldDescription>{tConfirm.copyFailed}</FieldDescription>}
             <Input
               id="field-delete-phrase"
               className="font-mono text-[13px]"
