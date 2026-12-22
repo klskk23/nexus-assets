@@ -298,7 +298,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [asset, value_history, status_since]
+                required: [asset, value_history, status_since, next_statuses]
                 properties:
                   asset: { $ref: "#/components/schemas/Asset" }
                   value_history:
@@ -311,6 +311,13 @@ paths:
                         value: { type: string }
                         archived_at: { type: string, format: date-time }
                   status_since: { type: string, format: date-time, nullable: true }
+                  next_statuses:
+                    type: array
+                    items: { type: string }
+                    description: >
+                      这台设备从当前状态可以去的状态（不含当前状态），按状态页的顺序；
+                      规则是服务端 StatusSet.CanTransition 的，页面据此给出流转按钮（033 决策 262），
+                      不在浏览器里另抄一份转移矩阵。终态返回空数组。
         "404": { $ref: "#/components/responses/Error" }
     patch:
       tags: [assets]

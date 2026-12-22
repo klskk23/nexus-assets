@@ -294,7 +294,25 @@ func (s *Server) getAsset(c *gin.Context) {
 		FailErr(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"asset": items[0], "value_history": history, "status_since": since})
+	// Where this device may go from here (033 decision 262), so the page can
+	// offer exactly those moves. The rule is StatusSet's and stays there: a
+	// copy of the transition matrix in the browser would be a second spelling
+	// of it, and a custom status's rules would be guessed.
+	statuses, err := s.schema.StatusSet(c.Request.Context())
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	next := []model.AssetStatus{}
+	for _, st := range statuses.All() {
+		if st.Key != a.Status && statuses.CanTransition(a.Status, st.Key) {
+			next = append(next, st.Key)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"asset": items[0], "value_history": history,
+		"status_since": since, "next_statuses": next,
+	})
 }
 
 func (s *Server) deleteAsset(c *gin.Context) {
