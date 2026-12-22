@@ -156,6 +156,16 @@ describe("a switch the account has not caught up with", () => {
     delete (user as { lang?: string }).lang
   })
 
+  // Still applied on arrival: the account is what settles a disagreement
+  // between two machines. (Its own file would start with a fresh module; here
+  // it runs first in this describe, before anything has been applied.)
+  it("applies the account's language when it arrives", async () => {
+    Object.assign(user, { id: "u-en", lang: "en" })
+    renderShell()
+    await waitFor(() => expect(screen.getByRole("link", { name: "Overview" })).toBeInTheDocument())
+    Object.assign(user, { id: "u1" })
+  })
+
   it("stays switched", async () => {
     Object.assign(user, { lang: "zh" })
     const u = userEvent.setup()
