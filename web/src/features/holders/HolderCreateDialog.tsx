@@ -32,6 +32,13 @@ import {
 interface Props {
   holders: HolderEntity[]
   onClose: () => void
+  /** Prefills the name: the entry form passes what was typed in its search. */
+  initialName?: string
+  /**
+   * Hands the new holder to whoever opened this, before it closes -- the
+   * entry form selects it (034 decision 268).
+   */
+  onCreated?: (holder: HolderEntity) => void
 }
 
 /**
@@ -41,9 +48,9 @@ interface Props {
  * the parent is a field on the form, so the button means the same thing
  * wherever the reader is standing (024 decision 4).
  */
-export function HolderCreateDialog({ holders, onClose }: Props) {
+export function HolderCreateDialog({ holders, onClose, initialName = "", onCreated }: Props) {
   const queryClient = useQueryClient()
-  const [name, setName] = useState("")
+  const [name, setName] = useState(initialName)
   const [type, setType] = useState<EntityType>("location")
   const [parentID, setParentID] = useState("")
   const [note, setNote] = useState("")
@@ -52,11 +59,13 @@ export function HolderCreateDialog({ holders, onClose }: Props) {
   const hasCompany = holders.some((h) => h.type === "company")
 
   const create = useMutation({
-    mutationFn: () => api.post("/holders", { type, name, note, parent_id: parentID || null }),
-    onSuccess: () => {
+    mutationFn: () =>
+      api.post<HolderEntity>("/holders", { type, name, note, parent_id: parentID || null }),
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["holders"] })
       queryClient.invalidateQueries({ queryKey: ["holder-counts"] })
       notify.success(t.common.didCreate(name))
+      onCreated?.(created)
       onClose()
     },
   })

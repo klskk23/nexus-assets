@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import { NewAssetDialog } from "@/features/assets/NewAssetDialog"
@@ -325,5 +325,78 @@ describe("表单问的是这台设备", () => {
         get.mock.calls.map((c) => c[0] as string).some((p) => p.includes("model_id=m-dell")),
       ).toBe(true),
     )
+  })
+})
+
+// 034: a holder that does not exist yet is made from the entry form, without
+// losing what has already been filled in.
+describe("making a holder while recording a device", () => {
+  async function openHolderSearch(user: ReturnType<typeof userEvent.setup>) {
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "持有方" })).toHaveTextContent("上海仓库"),
+    )
+    await user.click(screen.getByRole("combobox", { name: "持有方" }))
+  }
+
+  it("offers the typed name, prefills it, and selects what was made", async () => {
+    const user = userEvent.setup()
+    // The server's list includes what it just made, as the refetch will see.
+    const holders: unknown[] = [...withLocation]
+    get.mockImplementation((p: string) => route(p, holders))
+    post.mockImplementation((p: string, b: { name?: string }) => {
+      if (p !== "/holders") return Promise.resolve({ id: "a1", display_name: "112394521950" })
+      const made = { id: "loc3", type: "location", name: b.name, parent_id: null, note: "", is_default_stock: false }
+      holders.push(made)
+      return Promise.resolve(made)
+    })
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />)
+    await user.type(await screen.findByRole("textbox", { name: /基准 MAC/ }), "001A2B3C4D5E")
+    await user.type(screen.getByLabelText("备注"), "机房搬迁后的第一台")
+
+    await openHolderSearch(user)
+    await user.type(screen.getByPlaceholderText("选择"), "三楼机房")
+    await user.click(await screen.findByRole("option", { name: "新建持有方「三楼机房」…" }))
+
+    const create = await screen.findByRole("dialog", { name: "新建持有方" })
+    expect(screen.getByLabelText("名称")).toHaveValue("三楼机房")
+    await user.click(within(create).getByRole("button", { name: "新建持有方" }))
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/holders", expect.objectContaining({ name: "三楼机房" })),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "持有方" })).toHaveTextContent("三楼机房"),
+    )
+    // What was typed before is still there.
+    expect(screen.getByLabelText("备注")).toHaveValue("机房搬迁后的第一台")
+    expect(screen.getByRole("textbox", { name: /基准 MAC/ })).toHaveValue("001A2B3C4D5E")
+
+    await user.click(screen.getByRole("button", { name: "保存" }))
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        "/assets",
+        expect.objectContaining({ holder_type: "entity", holder_id: "loc3" }),
+      ),
+    )
+  })
+
+  it("does not offer to make one that already exists by that name", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />)
+    await openHolderSearch(user)
+    await user.type(screen.getByPlaceholderText("选择"), "北京仓库")
+    expect(await screen.findByRole("option", { name: "新建持有方…" })).toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: /新建持有方「北京仓库」/ })).not.toBeInTheDocument()
+  })
+
+  it("is offered but disabled, saying why, without holder.create", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />, {
+      permissions: ["asset.create"],
+    })
+    await openHolderSearch(user)
+    const row = await screen.findByRole("option", { name: "新建持有方…" })
+    expect(row).toHaveAttribute("aria-disabled", "true")
+    expect(row.getAttribute("title")).toContain("新增持有方")
   })
 })

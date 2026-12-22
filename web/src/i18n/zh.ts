@@ -222,6 +222,8 @@ export const zh = {
     showAllColumns: (n: number) => `展开全部 ${n} 个`,
     modelColumnLocked: "先按型号或厂商筛一下，才能显示只属于那些设备的字段列",
     holderFilter: "持有方",
+    newHolder: "新建持有方…",
+    newHolderNamed: (name: string) => `新建持有方「${name}」…`,
     sn: "编号",
     category: "类别",
     statusLabel: "状态",

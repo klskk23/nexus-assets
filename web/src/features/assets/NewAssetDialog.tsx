@@ -18,6 +18,8 @@ import { t } from "@/i18n"
 import { SearchSelect } from "@/features/common/SearchSelect"
 import { useStatuses } from "@/features/statuses/useStatuses"
 import { useAuth } from "@/features/auth/useAuth"
+import { usePermissions } from "@/features/auth/usePermissions"
+import { HolderCreateDialog } from "@/features/holders/HolderCreateDialog"
 import { DynamicForm } from "@/features/assets/DynamicForm"
 import { effectiveValues, fieldsForModel } from "@/features/assets/modelFields"
 import { ModelPicker } from "@/features/assets/ModelPicker"
@@ -106,6 +108,10 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [note, setNote] = useState(clone?.asset.note ?? "")
   const [banner, setBanner] = useState<string | null>(null)
+  // The name a new holder starts with, while its dialog is open over this
+  // one; null when it is not (034 decision 268).
+  const [newHolderName, setNewHolderName] = useState<string | null>(null)
+  const { deniedReason } = usePermissions()
 
   const categories = useQuery({
     queryKey: ["categories"],
@@ -254,6 +260,17 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
               value={holder}
               onChange={(value) => { defaulted.current.holder = true; setHolder(value) }}
               placeholder={t.common.select}
+              // A holder that does not exist yet is made from here, without
+              // leaving the half-filled form (034 decisions 267-270). Not an
+              // account: those take two permissions and a password.
+              create={{
+                label: (q) =>
+                  q && !entities.some((h) => h.name === q)
+                    ? t.assets.newHolderNamed(q)
+                    : t.assets.newHolder,
+                onCreate: (q) => setNewHolderName(entities.some((h) => h.name === q) ? "" : q),
+                deniedReason: deniedReason("holder.create"),
+              }}
               options={[
                 // The suffix marks the default stock point, which is the one
                 // row a person is looking for when they have not been told
@@ -353,6 +370,23 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      {/* Over this dialog, not instead of it: everything typed above stays.
+          Selected once made, and in the cache before the refetch lands, so
+          the picker names it at once rather than reading "select" for a
+          moment. */}
+      {newHolderName !== null && (
+        <HolderCreateDialog
+          holders={entities}
+          initialName={newHolderName}
+          onClose={() => setNewHolderName(null)}
+          onCreated={(h) => {
+            queryClient.setQueryData<HolderEntity[]>(["holders"], (old) => [...(old ?? []), h])
+            defaulted.current.holder = true
+            setHolder(ENTITY_PREFIX + h.id)
+          }}
+        />
+      )}
     </Dialog>
   )
 }

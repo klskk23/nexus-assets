@@ -232,6 +232,8 @@ export const en: typeof zh = {
     showAllColumns: (n: number) => `Show all ${n}`,
     modelColumnLocked: "Filter by model or vendor first: this column belongs only to those devices",
     holderFilter: "Holder",
+    newHolder: "New holder…",
+    newHolderNamed: (name: string) => `New holder "${name}"…`,
     sn: "Number",
     category: "Category",
     statusLabel: "Status",

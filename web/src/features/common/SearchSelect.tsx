@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, CaretDown } from "@phosphor-icons/react"
+import { Check, CaretDown, Plus } from "@phosphor-icons/react"
 
 import { cn } from "cn"
 import { t } from "@/i18n"
@@ -45,6 +45,18 @@ interface Props {
   defaultOpen?: boolean
   /** Told whenever the panel opens or closes, chosen or not. */
   onOpenChange?: (open: boolean) => void
+  /**
+   * A way to make the thing that is not in the list (034 decision 267): a
+   * row pinned to the end, outside the search, that hands over what was
+   * typed. The panel closes first; what opens next is the caller's.
+   */
+  create?: {
+    /** The row's words, given the search as typed (possibly empty). */
+    label: (query: string) => string
+    onCreate: (query: string) => void
+    /** Set when the caller may not create: the row is disabled and says why. */
+    deniedReason?: string
+  }
 }
 
 /**
@@ -76,10 +88,15 @@ export function SearchSelect({
   disabled,
   defaultOpen = false,
   onOpenChange,
+  create,
 }: Props) {
   const [open, setOpenState] = useState(defaultOpen)
+  // What is typed in the panel's search, kept only so the create row can
+  // carry it over. Cleared with the panel, as cmdk clears its own box.
+  const [query, setQuery] = useState("")
   const setOpen = (next: boolean) => {
     setOpenState(next)
+    if (!next) setQuery("")
     onOpenChange?.(next)
   }
   const chosen = options.find((o) => o.value === value)
@@ -125,7 +142,7 @@ export function SearchSelect({
             return hay.includes(search.toLowerCase()) ? 1 : 0
           }}
         >
-          <CommandInput placeholder={placeholder} />
+          <CommandInput placeholder={placeholder} value={query} onValueChange={setQuery} />
           <CommandList>
             {/* A sentence, not a blank panel: an empty box reads as broken,
                 which is what it looked like before somebody realised they had
@@ -165,6 +182,27 @@ export function SearchSelect({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {create && (
+              // The group too: cmdk hides a group none of whose items matched.
+              <CommandGroup forceMount>
+                {/* forceMount: always offered, whatever the search filtered.
+                    A name that matches nothing is exactly when it is wanted. */}
+                <CommandItem
+                  forceMount
+                  value="__create__"
+                  disabled={create.deniedReason !== undefined}
+                  title={create.deniedReason}
+                  onSelect={() => {
+                    const typed = query.trim()
+                    setOpen(false)
+                    create.onCreate(typed)
+                  }}
+                >
+                  <Plus />
+                  {create.label(query.trim())}
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
