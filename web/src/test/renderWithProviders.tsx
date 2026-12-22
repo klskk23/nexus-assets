@@ -49,11 +49,17 @@ interface Options extends Omit<RenderOptions, "wrapper"> {
   signedOut?: boolean
   /** What the signed-in account may do. Defaults to everything. */
   permissions?: string[]
+  /**
+   * No router from this wrapper: the element brings its own -- a
+   * RouterProvider over the application's real route table, which cannot
+   * sit inside another router.
+   */
+  bare?: boolean
 }
 
 export function renderWithProviders(
   ui: ReactElement,
-  { route = "/", path, signedOut = false, permissions, ...options }: Options = {},
+  { route = "/", path, signedOut = false, permissions, bare = false, ...options }: Options = {},
 ) {
   const client = makeTestQueryClient()
 
@@ -91,6 +97,9 @@ export function renderWithProviders(
               language remounts the subtree, which is the provider's own
               doing and nothing a test has to arrange. */}
           <LanguageProvider>
+            {bare ? (
+              children
+            ) : (
             <MemoryRouter initialEntries={[route]}>
               {path ? (
                 <Routes>
@@ -102,6 +111,7 @@ export function renderWithProviders(
                 children
               )}
             </MemoryRouter>
+            )}
           </LanguageProvider>
         </AuthProvider>
       </QueryClientProvider>

@@ -1,4 +1,4 @@
-import { Navigate, createBrowserRouter } from "react-router"
+import { Navigate, createBrowserRouter, type RouteObject } from "react-router"
 
 import { AppShell } from "./AppShell"
 import { Login } from "./Login"
@@ -7,7 +7,7 @@ import { Login } from "./Login"
  * Management pages are lazy so they stay out of the initial chunk, which the
  * constitution caps at 500KB gzip.
  */
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   { path: "/login", Component: Login },
   {
     path: "/",
@@ -67,4 +67,6 @@ export const router = createBrowserRouter([
       { path: "users", lazy: async () => ({ Component: (await import("./Users")).Users }) },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(routes)
