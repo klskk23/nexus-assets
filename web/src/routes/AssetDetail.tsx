@@ -1,5 +1,4 @@
-import { ArrowLeft, Check, Printer } from "@phosphor-icons/react"
-import { formatDate, formatDateTime, formatRelative } from "@/lib/format"
+import { ArrowLeft, CaretDown, Printer } from "@phosphor-icons/react"
 import { Hint } from "@/features/common/Hint"
 import { useEffect, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router"
@@ -8,7 +7,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
 import { invalidateAssets } from "@/features/assets/invalidateAssets"
 import { api, ApiError, type FieldErrors } from "@/lib/api"
-import { errorText } from "@/lib/notify"
+import { errorText, notify } from "@/lib/notify"
+import { daysSince, formatDate, formatDateTime, formatRelative } from "@/lib/format"
 import type { Asset, Category, CategorySchema, HolderEntity, User } from "@/lib/types"
 import type { ProductModelRow } from "@/lib/metaTypes"
 import { NONE } from "@/lib/select"
@@ -42,7 +42,18 @@ import { ModelPicker } from "@/features/assets/ModelPicker"
 import { PrintDialog } from "@/features/print/PrintDialog"
 import { usePrinting } from "@/features/print/usePrinting"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { TransferDialog } from "@/features/transfers/TransferDialog"
+import {
+  TransferDialog,
+  transferActions,
+  type TransferAction,
+} from "@/features/transfers/TransferDialog"
+import { useStatuses } from "@/features/statuses/useStatuses"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -67,6 +78,16 @@ interface HistoricValue {
 interface DetailResponse {
   asset: Asset
   value_history: HistoricValue[]
+  /** When it entered its status (033 decision 266); null when not known. */
+  status_since?: string | null
+  /** Where it may go from here, by the server's rule (decision 262). */
+  next_statuses?: string[]
+}
+
+interface FieldGroupRow {
+  id: string
+  name: string
+  field_ids: string[]
 }
 
 /**
@@ -88,7 +109,6 @@ export function AssetDetail() {
 
   const [values, setValues] = useState<Record<string, unknown>>({})
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
-  const [banner, setBanner] = useState<string | null>(null)
   // A save's failure that belongs to no single field. Inside the dialog,
   // because the dialog is where the draft is and the page behind it is
   // aria-hidden while it is open.
@@ -97,6 +117,11 @@ export function AssetDetail() {
   const [editOpen, setEditOpen] = useState(false)
   const [schemaStale, setSchemaStale] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [transferAction, setTransferAction] = useState<TransferAction | null>(null)
+  const startMove = (action: TransferAction) => {
+    setTransferAction(action)
+    setTransferOpen(true)
+  }
   const [note, setNote] = useState("")
   const [modelId, setModelId] = useState<string | null>(null)
   const [homeID, setHomeID] = useState(NONE)
@@ -104,6 +129,7 @@ export function AssetDetail() {
   const [printing, setPrinting] = useState(false)
   const { enabled: canPrint } = usePrinting()
   const { deniedReason } = usePermissions()
+  const statuses = useStatuses()
 
   const detail = useQuery({
     queryKey: ["asset", id],
@@ -179,11 +205,11 @@ export function AssetDetail() {
       // just submitted with no sign it worked. Failures do the opposite and
       // stay: the dialog is where the field with the error is.
       setEditOpen(false)
-      if (asset && updated.display_name !== asset.display_name) {
-        setBanner(t.assets.snChanged(asset.display_name, updated.display_name))
-      } else {
-        setBanner(t.assets.saved)
-      }
+      notify.success(
+        asset && updated.display_name !== asset.display_name
+          ? t.assets.snChanged(asset.display_name, updated.display_name)
+          : t.assets.saved,
+      )
       invalidateAssets(queryClient)
     },
     onError: (err) => {
@@ -208,7 +234,7 @@ export function AssetDetail() {
       invalidateAssets(queryClient)
       navigate({ pathname: "/assets", search: location.search }, { replace: true })
     },
-    onError: (err) => setBanner(err instanceof ApiError ? err.message : t.common.error),
+    onError: notify.error,
   })
 
   const archived = Object.entries(asset?.archived_attrs ?? {})
@@ -231,6 +257,45 @@ export function AssetDetail() {
 
   const shown = fieldsForModel(schema.data?.fields ?? [], asset?.model_id ?? null)
   const events = timeline.data ?? []
+
+  // The attributes in blocks by field group (decision 262). A group is a
+  // shortcut for binding several fields at once (016, decision 105), so it is
+  // also the nearest thing this system has to "these belong together". A
+  // field in two groups is drawn under the first; whatever no group claims
+  // goes last, under "other" -- or, with no groups at all, in one block with
+  // no subheading, which is how the page read before.
+  const fieldGroups = useQuery({
+    queryKey: ["field-groups", "all"],
+    queryFn: () => api.get<FieldGroupRow[]>("/field-groups"),
+  })
+  const groupList = Array.isArray(fieldGroups.data) ? fieldGroups.data : []
+  const placed = new Set<string>()
+  const blocks = groupList
+    .map((g) => ({
+      name: g.name,
+      fields: shown.filter((f) => {
+        if (placed.has(f.key) || !g.field_ids.includes(f.id)) return false
+        placed.add(f.key)
+        return true
+      }),
+    }))
+    .filter((b) => b.fields.length > 0)
+  const ungrouped = shown.filter((f) => !placed.has(f.key))
+  if (blocks.length === 0) blocks.push({ name: "", fields: ungrouped })
+  else if (ungrouped.length > 0) blocks.push({ name: t.assets.otherFields, fields: ungrouped })
+
+  // The moves the header offers (decision 262), from the statuses the server
+  // says this device may go to. Checking out and returning are the two that a
+  // status makes likely, so whichever of them applies is a button of its own;
+  // every move, those included, is in the menu beside them. Two buttons at
+  // most, then: a row of five verbs is a row nobody reads.
+  const next = detail.data?.next_statuses ?? []
+  const direct: TransferAction[] = [
+    ...(next.includes("in_use") ? (["checkout"] as const) : []),
+    ...(next.includes("in_stock") ? (["checkin"] as const) : []),
+  ]
+  const moveDenied = deniedReason("transfer.create")
+  const since = detail.data?.status_since ?? null
 
   return (
     /* Handoff §4: 1100 wide at most, 30px between blocks. The cap is the
@@ -274,6 +339,17 @@ export function AssetDetail() {
                   <h1 className="font-heading flex flex-wrap items-center gap-3 text-[30px] leading-tight">
                     <span className="tabular-nums">{asset.display_name}</span>
                     <StatusBadge status={asset.status} className="text-xs" />
+                    {/* How long, beside what (decision 266): "in repair" says
+                        little until it says for how long. The exact moment is
+                        on hover. Absent when the server cannot say. */}
+                    {since && (
+                      <span
+                        className="text-neutral-400 font-sans text-[13px] font-normal"
+                        title={t.assets.statusSince(formatDateTime(since))}
+                      >
+                        · {t.assets.inStatusFor(daysSince(since))}
+                      </span>
+                    )}
                   </h1>
                   {/* Everything you can DO to this device, in one row, ordered by
                     how often it is done: label it, correct it, move it. The page
@@ -315,7 +391,53 @@ export function AssetDetail() {
                       requirePhrase={asset.display_name}
                       onConfirm={() => remove.mutate()}
                     />
-                    <Button onClick={() => setTransferOpen(true)}>{tTransfer.actions.title}</Button>
+                    {direct.map((action, i) => (
+                      <Button
+                        key={action}
+                        variant={i === 0 ? "default" : "secondary"}
+                        disabled={moveDenied !== undefined}
+                        title={moveDenied}
+                        onClick={() => startMove(action)}
+                      >
+                        {tTransfer.kind[action]}
+                      </Button>
+                    ))}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant={direct.length === 0 ? "default" : "outline"}
+                          disabled={moveDenied !== undefined}
+                          title={moveDenied}
+                        >
+                          {tTransfer.actions.more}
+                          <CaretDown />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {transferActions().map(([action, label]) => {
+                          // Disabled with the reason rather than missing: the
+                          // menu is also where someone learns what exists.
+                          const reason =
+                            action === "checkout" && !next.includes("in_use")
+                              ? t.assets.terminal(statuses.label(asset.status))
+                              : action === "checkin" && !next.includes("in_stock")
+                                ? t.assets.terminal(statuses.label(asset.status))
+                                : action === "status" && next.length === 0
+                                  ? t.assets.terminal(statuses.label(asset.status))
+                                  : undefined
+                          return (
+                            <DropdownMenuItem
+                              key={action}
+                              disabled={reason !== undefined}
+                              title={reason}
+                              onSelect={() => startMove(action)}
+                            >
+                              {label}
+                            </DropdownMenuItem>
+                          )
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
                 {/* Data, not prose. The mock had a sentence here explaining how
@@ -371,6 +493,13 @@ export function AssetDetail() {
                 </div>
               </dl>
 
+              {/* Two columns (033 decision 262): what the device is on the
+                  left, what has happened to it on the right, so the two are
+                  read side by side rather than one after a long scroll. One
+                  column on a narrow screen, attributes first -- identity
+                  before history. */}
+              <div className="grid items-start gap-[30px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="grid content-start gap-[30px]">
               {/* What this device is, before what can be done to it (015,
                   decision 104). Read-only: editing is a button in the header
                   now, so this section has one job and does it without a form
@@ -403,35 +532,44 @@ export function AssetDetail() {
                   /* Two columns from 340px each, 40px apart; each row 10px
                      tall on either side with a rule that fades over 24px at
                      both ends (handoff §4). */
-                  <dl className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-x-10 text-sm">
-                    {shown.map((f) => (
-                      <div
-                        key={f.key}
-                        className="flex items-center gap-4 bg-[linear-gradient(to_right,transparent,var(--border-muted)_24px,var(--border-muted)_calc(100%-24px),transparent)] bg-[length:100%_1px] bg-bottom bg-no-repeat py-2.5"
-                      >
-                        <dt className="text-neutral-500 w-[110px] shrink-0 text-[13px]">{f.label}</dt>
-                        <dd
-                          className={cn(
-                            "min-w-0 flex-1 break-words tabular-nums",
-                            (f.type === "computed" || f.type === "mac" || f.is_unique) && "font-mono text-[13px]",
-                          )}
-                        >
-                          {attrText(asset.attrs[f.key])}
-                        </dd>
-                        {/* At most one: computed is the strongest thing to say
-                            about a value, then that it must be unique, then
-                            where it came from. Three badges on one row would
-                            be a legend, not a label. */}
-                        {f.type === "computed" ? (
-                          <Badge variant="outline" className="text-[10px]">{t.common.computed}</Badge>
-                        ) : f.is_unique ? (
-                          <Badge variant="outline" className="text-[10px]">{t.common.unique}</Badge>
-                        ) : f.inherited_from ? (
-                          <Badge variant="outline" className="text-[10px]">{t.common.inherited}</Badge>
-                        ) : null}
+                  <div className="grid gap-5">
+                    {blocks.map((b) => (
+                      <div key={b.name || "all"} className="grid gap-1">
+                        {b.name && (
+                          <h3 className="text-neutral-400 text-xs font-medium">{b.name}</h3>
+                        )}
+                        <dl className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-10 text-sm">
+                          {b.fields.map((f) => (
+                            <div
+                              key={f.key}
+                              className="flex items-center gap-4 bg-[linear-gradient(to_right,transparent,var(--border-muted)_24px,var(--border-muted)_calc(100%-24px),transparent)] bg-[length:100%_1px] bg-bottom bg-no-repeat py-2.5"
+                            >
+                              <dt className="text-neutral-500 w-[110px] shrink-0 text-[13px]">{f.label}</dt>
+                              <dd
+                                className={cn(
+                                  "min-w-0 flex-1 break-words tabular-nums",
+                                  (f.type === "computed" || f.type === "mac" || f.is_unique) && "font-mono text-[13px]",
+                                )}
+                              >
+                                {attrText(asset.attrs[f.key])}
+                              </dd>
+                              {/* At most one: computed is the strongest thing to say
+                                  about a value, then that it must be unique, then
+                                  where it came from. Three badges on one row would
+                                  be a legend, not a label. */}
+                              {f.type === "computed" ? (
+                                <Badge variant="outline" className="text-[10px]">{t.common.computed}</Badge>
+                              ) : f.is_unique ? (
+                                <Badge variant="outline" className="text-[10px]">{t.common.unique}</Badge>
+                              ) : f.inherited_from ? (
+                                <Badge variant="outline" className="text-[10px]">{t.common.inherited}</Badge>
+                              ) : null}
+                            </div>
+                          ))}
+                        </dl>
                       </div>
                     ))}
-                  </dl>
+                  </div>
                 )}
                 {/* Last in this section, after the fields, and outside the
                     field list.
@@ -452,15 +590,50 @@ export function AssetDetail() {
                 )}
               </section>
 
-              {/* The success banner (handoff §4): the deep accent step with the
-                  light one for the words, 13px, a tick. */}
-              {banner && (
-                <Alert role="status" variant="success" className="px-3.5 py-2.5 text-[13px]">
-                  <Check />
-                  <AlertDescription className="text-current">{banner}</AlertDescription>
-                </Alert>
+              {(detail.data?.value_history ?? []).length > 0 && (
+                <section aria-label={t.assets.valueHistory} className="grid content-start gap-3">
+                  <h2 className="font-heading text-base leading-tight">{t.assets.valueHistory}</h2>
+                  <div className="bg-card rounded-md p-[18px_22px] shadow-sm">
+                    <ul className="grid gap-1 font-mono text-sm">
+                      {(detail.data?.value_history ?? []).map((h, i) => (
+                        <li key={i}>
+                          {h.key}: {h.value}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
               )}
 
+              {/* A card, not a fold. These values are the reason a device shows
+                  a field its category no longer has; hiding the explanation
+                  behind a click leaves the odd thing visible and the reason for
+                  it not. Chips because each is one short fact -- name and
+                  value -- and a list of two-word rows was a table pretending to
+                  be prose. */}
+              {archived.length > 0 && (
+                <section
+                  aria-label={t.assets.archivedFields}
+                  className="bg-card grid content-start gap-3 rounded-md p-[18px_22px] shadow-sm"
+                >
+                  <h2 className="font-heading flex items-center gap-2 text-base leading-tight">
+                    {t.assets.archivedFields}
+                    <Badge variant="outline" className="text-[10px] font-normal">
+                      {t.assets.readOnly}
+                    </Badge>
+                  </h2>
+                  <ul className="flex flex-wrap gap-2">
+                    {archived.map(([k, v]) => (
+                      <li key={k} className="bg-background rounded-[6px] border px-3 py-1.5 text-sm">
+                        <span className="text-muted-foreground">{k}</span>
+                        <span className="text-muted-foreground/60 px-1.5">·</span>
+                        <span className="tabular-nums">{String(v)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+                </div>
               <section aria-label={t.assets.transfers} className="grid content-start gap-3">
                 <h2 className="font-heading text-base leading-tight">{t.assets.transfers}</h2>
                 <div className="grid gap-4">
@@ -522,6 +695,8 @@ export function AssetDetail() {
                 </div>
               </section>
 
+              </div>
+
               {/* Moving, behind the primary button. Not a page of its own:
                   a move is two or three fields and a note, it is done from the
                   device you are already looking at, and when it lands the state
@@ -531,8 +706,9 @@ export function AssetDetail() {
                 assetIDs={[id]}
                 open={transferOpen}
                 onOpenChange={setTransferOpen}
+                initialAction={transferAction}
                 onDone={(n) => {
-                  setBanner(tTransfer.actions.done(n))
+                  notify.success(tTransfer.actions.done(n))
                   queryClient.invalidateQueries({ queryKey: ["asset", id] })
                   queryClient.invalidateQueries({ queryKey: ["timeline", id] })
                 }}
@@ -667,44 +843,6 @@ export function AssetDetail() {
                 </DialogContent>
               </Dialog>
 
-              {(detail.data?.value_history ?? []).length > 0 && (
-                <section aria-label={t.assets.valueHistory} className="grid content-start gap-3">
-                  <h2 className="font-heading text-base leading-tight">{t.assets.valueHistory}</h2>
-                  <div className="bg-card rounded-md p-[18px_22px] shadow-sm">
-                    <ul className="grid gap-1 font-mono text-sm">
-                      {(detail.data?.value_history ?? []).map((h, i) => (
-                        <li key={i}>
-                          {h.key}: {h.value}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </section>
-              )}
-
-              {/* A card, not a fold. These values are the reason a device shows
-                  a field its category no longer has; hiding the explanation
-                  behind a click leaves the odd thing visible and the reason for
-                  it not. Chips because each is one short fact -- name and
-                  value -- and a list of two-word rows was a table pretending to
-                  be prose. */}
-              {archived.length > 0 && (
-                <section
-                  aria-label={t.assets.archivedFields}
-                  className="bg-card grid content-start gap-3 rounded-md p-[18px_22px] shadow-sm"
-                >
-                  <h2 className="font-heading text-base leading-tight">{t.assets.archivedFields}</h2>
-                  <ul className="flex flex-wrap gap-2">
-                    {archived.map(([k, v]) => (
-                      <li key={k} className="bg-background rounded-[6px] border px-3 py-1.5 text-sm">
-                        <span className="text-muted-foreground">{k}</span>
-                        <span className="text-muted-foreground/60 px-1.5">·</span>
-                        <span className="tabular-nums">{String(v)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
             </div>
           )}
         </StateBoundary>

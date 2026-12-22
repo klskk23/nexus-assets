@@ -269,6 +269,11 @@ export const en: typeof zh = {
     editAttrsHint: "The model, this category's fields and where it belongs. Changing these records no movement.",
     transfer: "Transfer",
     transfers: "Movement history",
+    inStatusFor: (days: number) => (days === 0 ? "since today" : days === 1 ? "1 day" : `${days} days`),
+    statusSince: (when: string) => `Since ${when}`,
+    otherFields: "Other",
+    readOnly: "Read-only",
+    terminal: (label: string) => `"${label}" is an end status; it cannot change again`,
   },
 
   common: {
@@ -677,6 +682,7 @@ export const enTransfer: typeof zhTransfer = {
     title: "Transfer",
     action: "Action",
     done: (n: number) => `Transferred ${n} device(s)`,
+    more: "Move…",
   },
 }
 

@@ -10,6 +10,15 @@ import { choose } from "@/test/choose"
 import { ApiError } from "@/lib/api"
 import { t, tTransfer } from "@/i18n"
 
+const toastSuccess = vi.fn()
+vi.mock("sonner", async () => {
+  const actual = await vi.importActual<typeof import("sonner")>("sonner")
+  return {
+    ...actual,
+    toast: Object.assign(vi.fn(), { ...actual.toast, success: (m: string) => toastSuccess(m) }),
+  }
+})
+
 const navigate = vi.fn()
 vi.mock("react-router", async () => {
   const actual = await vi.importActual<typeof import("react-router")>("react-router")
@@ -43,7 +52,10 @@ async function openEdit(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole("dialog")
 }
 async function openTransfer(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: tTransfer.actions.title }))
+  // Every move is in the header's menu (033 decision 262); "transfer" is the
+  // one that is never ruled out by the status.
+  await user.click(screen.getByRole("button", { name: tTransfer.actions.more }))
+  await user.click(await screen.findByRole("menuitem", { name: "转移" }))
   return screen.findByRole("dialog")
 }
 
@@ -338,8 +350,8 @@ describe("AssetDetail", () => {
     await openEdit(user)
 
     await user.click(screen.getByRole("button", { name: "保存" }))
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "编号 112394521950 已变更为 112394521951",
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("编号 112394521950 已变更为 112394521951"),
     )
   })
 
@@ -356,9 +368,11 @@ describe("AssetDetail", () => {
       expect(screen.getByRole("radio", { name: label })).toBeInTheDocument()
     }
 
-    // Choosing one marks it pressed, so the current choice is visible too.
-    await user.click(screen.getByRole("radio", { name: "转移" }))
-    expect(screen.getByRole("radio", { name: "转移" })).toHaveAttribute(
+    // Opened from the menu's "transfer", so that one is chosen already; and
+    // choosing another marks it pressed, so the current choice is visible.
+    expect(screen.getByRole("radio", { name: "转移" })).toHaveAttribute("data-state", "on")
+    await user.click(screen.getByRole("radio", { name: "改负责人" }))
+    expect(screen.getByRole("radio", { name: "改负责人" })).toHaveAttribute(
       "data-state",
       "on",
     )
@@ -853,5 +867,122 @@ describe("AssetDetail empty attribute card", () => {
     renderWithProviders(<AssetDetail />)
     expect(await screen.findByText(/都绑在别的型号上/)).toBeInTheDocument()
     expect(screen.queryByText(/还没有配置任何字段/)).not.toBeInTheDocument()
+  })
+})
+
+// 033 decisions 262 and 266: the header says how long the device has been in
+// its status, and offers the moves the server says it can make.
+describe("the header's moves and days", () => {
+  beforeEach(() => {
+    get.mockReset()
+    post.mockReset().mockResolvedValue({ batch_id: null, transfers: [{ id: "t1" }] })
+    toastSuccess.mockReset()
+  })
+
+  function serve(status: string, next: string[], since: string | null) {
+    get.mockImplementation((p: string) =>
+      p === "/assets/a1"
+        ? Promise.resolve({
+            asset: { ...asset, status },
+            value_history: [],
+            status_since: since,
+            next_statuses: next,
+          })
+        : route(p),
+    )
+  }
+
+  it("counts the days in the status, with the moment on hover", async () => {
+    const since = new Date(Date.now() - 16 * 86_400_000 - 3600_000).toISOString()
+    serve("in_repair", ["in_stock", "in_use", "lost", "retired"], since)
+    renderWithProviders(<AssetDetail />)
+    const days = await screen.findByText("· 16 天")
+    expect(days).toHaveAttribute("title", expect.stringMatching(/^自 .+ 起$/))
+  })
+
+  it("says nothing about days when the server cannot", async () => {
+    serve("in_stock", ["in_use"], null)
+    renderWithProviders(<AssetDetail />)
+    await screen.findByText("112394521950")
+    expect(screen.queryByText(/天$/)).not.toBeInTheDocument()
+  })
+
+  it("puts the likely move on a button and opens it preselected", async () => {
+    serve("in_stock", ["in_use", "in_repair", "lost", "retired"], null)
+    const user = userEvent.setup()
+    renderWithProviders(<AssetDetail />)
+    await user.click(await screen.findByRole("button", { name: "签出" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByRole("radio", { name: "签出" })).toHaveAttribute("data-state", "on")
+    // Not offered: a device in stock is not returned.
+    expect(screen.queryByRole("button", { name: "归还" })).not.toBeInTheDocument()
+  })
+
+  it("offers a lost device back to stock, not out to someone", async () => {
+    serve("lost", ["in_stock", "retired"], null)
+    const user = userEvent.setup()
+    renderWithProviders(<AssetDetail />)
+    expect(await screen.findByRole("button", { name: "归还" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "签出" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "流转…" }))
+    expect(await screen.findByRole("menuitem", { name: "签出" })).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByRole("menuitem", { name: "改状态" })).not.toHaveAttribute("aria-disabled")
+  })
+
+  it("leaves a written-off device only the moves that keep its status, and says why", async () => {
+    serve("retired", [], null)
+    const user = userEvent.setup()
+    renderWithProviders(<AssetDetail />)
+    await screen.findByText("112394521950")
+    expect(screen.queryByRole("button", { name: "签出" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "归还" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "流转…" }))
+    const status = await screen.findByRole("menuitem", { name: "改状态" })
+    expect(status).toHaveAttribute("aria-disabled", "true")
+    expect(status).toHaveAttribute("title", "「已报废」是终态，不能再改状态")
+    expect(screen.getByRole("menuitem", { name: "转移" })).not.toHaveAttribute("aria-disabled")
+  })
+
+  it("reports a recorded move as a toast", async () => {
+    serve("in_stock", ["in_use"], null)
+    const user = userEvent.setup()
+    renderWithProviders(<AssetDetail />)
+    await user.click(await screen.findByRole("button", { name: "流转…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "改状态" }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "提交" }))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("已完成 1 台的流转"))
+  })
+})
+
+// 033 decision 262: the attributes in blocks by field group.
+describe("attributes by field group", () => {
+  beforeEach(() => {
+    get.mockReset()
+  })
+
+  it("draws a block per group that has fields here, and the rest under 'other'", async () => {
+    get.mockImplementation((p: string) =>
+      p === "/field-groups"
+        ? Promise.resolve([
+            { id: "g0", name: "电源", field_ids: ["f9"] },
+            { id: "g1", name: "网络参数", field_ids: ["f1"] },
+          ])
+        : route(p),
+    )
+    renderWithProviders(<AssetDetail />)
+    const section = (await screen.findByRole("heading", { name: "设备属性" })).closest("section")!
+    expect(await within(section).findByRole("heading", { name: "网络参数" })).toBeInTheDocument()
+    // A group with nothing on this device draws nothing.
+    expect(within(section).queryByRole("heading", { name: "电源" })).not.toBeInTheDocument()
+    const other = within(section).getByRole("heading", { name: "其他" })
+    expect(other.parentElement).toHaveTextContent("固件版本")
+    expect(other.parentElement).not.toHaveTextContent("基准 MAC")
+  })
+
+  it("marks archived values read-only", async () => {
+    get.mockImplementation(route)
+    renderWithProviders(<AssetDetail />)
+    const archived = await screen.findByRole("heading", { name: /已归档字段/ })
+    expect(within(archived).getByText("只读")).toBeInTheDocument()
   })
 })

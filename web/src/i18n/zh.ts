@@ -259,6 +259,11 @@ export const zh = {
     editAttrsHint: "型号、类别字段与默认归属。改这些不产生流转记录。",
     transfer: "流转",
     transfers: "流转历史",
+    inStatusFor: (days: number) => (days === 0 ? "今天起" : `${days} 天`),
+    statusSince: (when: string) => `自 ${when} 起`,
+    otherFields: "其他",
+    readOnly: "只读",
+    terminal: (label: string) => `「${label}」是终态，不能再改状态`,
   },
 
   common: {
@@ -661,6 +666,9 @@ export const zhTransfer = {
     title: "流转",
     action: "操作",
     done: (n: number) => `已完成 ${n} 台的流转`,
+    // The menu that holds every move, beside the one or two the device's
+    // status makes likely (033 decision 262).
+    more: "流转…",
   },
 }
 
