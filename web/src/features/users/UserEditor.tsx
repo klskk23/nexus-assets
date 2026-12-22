@@ -89,7 +89,13 @@ export function UserEditor({ user, roles, onClose }: Props) {
       refresh()
       onClose()
     },
-    onError: refuse,
+    // The two requests are not one transaction: a refused role can follow a
+    // name that was saved. The list is asked again either way, so it never
+    // shows a name the server no longer has (W-11).
+    onError: (e) => {
+      refresh()
+      refuse(e)
+    },
   })
 
   const setEnabled = useMutation({
