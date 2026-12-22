@@ -63,7 +63,7 @@ beforeEach(() => {
 describe("printing the ticked devices", () => {
   it("reads a new server projection after reopening and never sends cached or archived field values", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     let dialog = await screen.findByRole("dialog")
     expect(await within(dialog).findByText(/112394521950/)).toBeInTheDocument()
@@ -82,7 +82,7 @@ describe("printing the ticked devices", () => {
 
   it("offers nothing when no print service is configured", async () => {
     get.mockImplementation(route(false))
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await screen.findByText(/已选/)
     expect(screen.queryByRole("button", { name: "打印标签" })).not.toBeInTheDocument()
@@ -92,7 +92,7 @@ describe("printing the ticked devices", () => {
   // not print anything: it says what would come out and waits to be told.
   it("asks before it prints, and prints nothing until it is told to", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     await waitFor(() =>
@@ -113,7 +113,7 @@ describe("printing the ticked devices", () => {
 
   it("prints, and watches until the labels are out", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -142,7 +142,7 @@ describe("printing the ticked devices", () => {
     }
     plans(both, both)
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1", "a2"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -157,7 +157,7 @@ describe("printing the ticked devices", () => {
   it("reports a job that failed at the printer", async () => {
     get.mockImplementation(route(true, { status: "failed", failureMessage: "缺纸" }))
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -181,7 +181,7 @@ describe("printing the ticked devices", () => {
       },
     )
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -212,7 +212,7 @@ describe("choosing which label", () => {
       { batches: [{ category_id: "net", category_name: "网络设备", count: 1, job_id: "job-1", status: "queued" }] },
     )
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -242,7 +242,7 @@ describe("choosing which label", () => {
 
   it("does not ask when there is only one label", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -255,7 +255,7 @@ describe("choosing which label", () => {
 // dialog used to say so above the button that had not been pressed yet.
 it("does not claim the labels printed before they were", async () => {
   const user = userEvent.setup()
-  renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+  renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
   await user.click(await screen.findByRole("button", { name: "打印标签" }))
   const dialog = await screen.findByRole("dialog")
@@ -269,7 +269,7 @@ it("does not claim the labels printed before they were", async () => {
 describe("getting to the print service", () => {
   it("links to where labels are managed, and to the label itself", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -308,7 +308,7 @@ describe("getting to the print service", () => {
       { sources: [{ id: "ds-1", name: "网络设备", rows: 42 }] },
     )
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -326,7 +326,7 @@ describe("getting to the print service", () => {
   // leaves "why is it showing yesterday's holder" unanswerable.
   it("says when no table over there reads from this category", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")
@@ -340,7 +340,7 @@ describe("getting to the print service", () => {
   it("points at the queue after a failure", async () => {
     get.mockImplementation(route(true, { status: "failed", failureMessage: "缺纸" }))
     const user = userEvent.setup()
-    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onExport={vi.fn()} />)
+    renderWithProviders(<ActionBar selected={["a1"]} onClear={vi.fn()} onDone={vi.fn()} onError={vi.fn()} onExport={vi.fn()} />)
 
     await user.click(await screen.findByRole("button", { name: "打印标签" }))
     const dialog = await screen.findByRole("dialog")

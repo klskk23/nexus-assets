@@ -37,6 +37,14 @@ interface Props {
   placeholder: string
   className?: string
   disabled?: boolean
+  /**
+   * Opens on mount. For a control that has just been asked for -- the asset
+   * list's "+ Filter" adds one, and making the person click it again to see
+   * its options would be a second step for one decision.
+   */
+  defaultOpen?: boolean
+  /** Told whenever the panel opens or closes, chosen or not. */
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -66,8 +74,14 @@ export function SearchSelect({
   placeholder,
   className,
   disabled,
+  defaultOpen = false,
+  onOpenChange,
 }: Props) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(defaultOpen)
+  const setOpen = (next: boolean) => {
+    setOpenState(next)
+    onOpenChange?.(next)
+  }
   const chosen = options.find((o) => o.value === value)
   const { ref: triggerText, isTruncated: triggerTruncated } = useTruncated<HTMLSpanElement>()
 

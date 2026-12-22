@@ -10,6 +10,7 @@ import { FOLD_ABOVE } from "@/features/common/useFoldable"
 import { chooseFromMenu, openMenu } from "@/test/menu"
 import { statusRoute } from "./fixtures/statuses"
 import { chooseByLabel } from "@/test/choose"
+import { filterBy } from "@/test/filters"
 import { stubDownloads, type Downloads } from "@/test/downloads"
 
 const navigate = vi.fn()
@@ -161,7 +162,7 @@ describe("Assets list", () => {
     const user = userEvent.setup()
     const { client } = renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await user.click(screen.getByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "固件版本" }))
     await user.keyboard("{Escape}")
@@ -216,7 +217,7 @@ describe("Assets list", () => {
 
   it("focuses the search box on mount so a scanner can type straight away", async () => {
     renderWithProviders(<Assets />)
-    await waitFor(() => expect(screen.getByLabelText(/搜索资产/)).toHaveFocus())
+    await waitFor(() => expect(screen.getByLabelText(/搜索或扫码/)).toHaveFocus())
   })
 
   // The list is read across categories whenever the filter is off, and a
@@ -235,13 +236,13 @@ describe("Assets list", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "固件版本" }))
     await user.keyboard("{Escape}")
     expect(await screen.findByRole("columnheader", { name: "固件版本" })).toBeInTheDocument()
 
-    await chooseByLabel(user, "类别", "服务器")
+    await filterBy(user, "类别", "服务器")
     await waitFor(() =>
       expect(screen.queryByRole("columnheader", { name: "固件版本" })).not.toBeInTheDocument(),
     )
@@ -250,7 +251,7 @@ describe("Assets list", () => {
     expect(screen.queryByRole("columnheader", { name: "firmware" })).not.toBeInTheDocument()
 
     // Back where it was chosen, it is still chosen.
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     expect(await screen.findByRole("columnheader", { name: "固件版本" })).toBeInTheDocument()
   })
 
@@ -259,13 +260,13 @@ describe("Assets list", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "固件版本" }))
     await user.keyboard("{Escape}")
     await screen.findByRole("columnheader", { name: "固件版本" })
 
-    await chooseByLabel(user, "类别", "全部类别")
+    await filterBy(user, "类别", "全部类别")
     await waitFor(() =>
       expect(screen.queryByRole("columnheader", { name: "固件版本" })).not.toBeInTheDocument(),
     )
@@ -325,7 +326,7 @@ describe("Assets list", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith(expect.stringContaining("include_descendants=true")),
     )
@@ -341,7 +342,7 @@ describe("Assets list", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "固件版本" }))
 
@@ -460,7 +461,7 @@ describe("Assets paging", () => {
     await user.click(screen.getByRole("link", { name: "2" }))
     await waitFor(() => expect(lastAssetCall().get("offset")).toBe("20"))
 
-    await chooseByLabel(user, "状态", "在库")
+    await user.click(await screen.findByRole("tab", { name: /^在库/ }))
     await waitFor(() => expect(lastAssetCall().get("offset")).toBe("0"))
   })
 
@@ -504,7 +505,7 @@ describe("Assets owner filter", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "负责人", "张三")
+    await filterBy(user, "负责人", "张三")
     await waitFor(() => {
       const asked = get.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("/assets"))
       expect(new URLSearchParams(asked[asked.length - 1].split("?")[1]).get("owner_id")).toBe("u2")
@@ -518,7 +519,9 @@ describe("Assets owner filter", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await user.click(screen.getByRole("combobox", { name: "负责人" }))
+    await user.click(screen.getByRole("button", { name: "添加筛选" }))
+    await user.click(await screen.findByRole("option", { name: "负责人" }))
+    await screen.findByRole("combobox", { name: "负责人" })
     const names = (await screen.findAllByRole("option")).map((o) => o.textContent)
     expect(names).toContain("张三")
     expect(names).not.toContain("离职的")
@@ -532,7 +535,7 @@ describe("Assets owner filter", () => {
       renderWithProviders(<Assets />)
       await screen.findByLabelText(/共 1 条/)
 
-      await chooseByLabel(user, "负责人", "张三")
+      await filterBy(user, "负责人", "张三")
       expect((await exportQuery(user, dl)).get("owner_id")).toBe("u2")
     } finally {
       dl.restore()
@@ -552,7 +555,7 @@ describe("Assets holder filter", () => {
     renderWithProviders(<Assets />)
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "持有方", "XX 集团")
+    await filterBy(user, "持有方", "XX 集团")
     await waitFor(() => {
       const asked = get.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("/assets"))
       const q = new URLSearchParams(asked[asked.length - 1].split("?")[1])
@@ -593,7 +596,7 @@ describe("Assets holder filter", () => {
     })
     await screen.findByLabelText(/共 1 条/)
 
-    await chooseByLabel(user, "持有方", "上海仓库")
+    await filterBy(user, "持有方", "上海仓库")
     await waitFor(() => {
       const asked = get.mock.calls.map((c) => c[0] as string).filter((p) => p.startsWith("/assets"))
       const q = new URLSearchParams(asked[asked.length - 1].split("?")[1])
@@ -609,7 +612,7 @@ describe("Assets holder filter", () => {
       renderWithProviders(<Assets />)
       await screen.findByLabelText(/共 1 条/)
 
-      await chooseByLabel(user, "持有方", "上海仓库")
+      await filterBy(user, "持有方", "上海仓库")
       expect((await exportQuery(user, dl)).get("holder_id")).toBe("loc")
     } finally {
       dl.restore()
@@ -840,9 +843,9 @@ describe("Assets filters in the address", () => {
     )
     await screen.findByLabelText(/共 1 条/)
 
-    await user.type(screen.getByLabelText(/搜索资产/), "4D5E")
-    await chooseByLabel(user, "类别", "网络设备")
-    await chooseByLabel(user, "状态", "在库")
+    await user.type(screen.getByLabelText(/搜索或扫码/), "4D5E")
+    await filterBy(user, "类别", "网络设备")
+    await user.click(await screen.findByRole("tab", { name: /^在库/ }))
 
     // The address is the router's, not the browser's: the tests run on a
     // memory router, and the app should not be reading window.location either.
@@ -862,8 +865,8 @@ describe("Assets filters in the address", () => {
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "类别" })).toHaveTextContent("网络设备"),
     )
-    expect(screen.getByLabelText(/搜索资产/)).toHaveValue("4D5E")
-    expect(screen.getByRole("combobox", { name: "状态" })).toHaveTextContent("在库")
+    expect(screen.getByLabelText(/搜索或扫码/)).toHaveValue("4D5E")
+    expect(screen.getByRole("tab", { name: /^在库/ })).toHaveAttribute("aria-selected", "true")
     // And the list is asked the same question the address describes.
     await waitFor(() => expect(asked().get("q")).toBe("4D5E"))
   })
@@ -880,7 +883,7 @@ describe("Assets filters in the address", () => {
     )
     await screen.findByLabelText(/共 1 条/)
 
-    await user.type(screen.getByLabelText(/搜索资产/), "abc")
+    await user.type(screen.getByLabelText(/搜索或扫码/), "abc")
     await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent("q=abc"))
 
     // Filtering is not a place you navigate to: pushing would make Back walk
@@ -932,8 +935,8 @@ describe("Assets model filter", () => {
         <Address />
       </>,
     )
-    await chooseByLabel(user, "类别", "网络设备")
-    await chooseByLabel(user, "型号", "Dell Latitude 5420")
+    await filterBy(user, "类别", "网络设备")
+    await filterBy(user, "型号", "Dell Latitude 5420")
 
     await waitFor(() =>
       expect(get.mock.calls.some((c) => String(c[0]).includes("model_id=m-dell"))).toBe(true),
@@ -948,7 +951,7 @@ describe("Assets model filter", () => {
   it("locks the model field's column until that model is chosen", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
 
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     expect(await screen.findByRole("menuitemcheckbox", { name: "ServiceTag" })).toHaveAttribute(
@@ -962,7 +965,7 @@ describe("Assets model filter", () => {
     )
 
     await user.keyboard("{Escape}")
-    await chooseByLabel(user, "型号", "Dell Latitude 5420")
+    await filterBy(user, "型号", "Dell Latitude 5420")
     await user.click(screen.getByRole("button", { name: "显示列" }))
     expect(await screen.findByRole("menuitemcheckbox", { name: "ServiceTag" })).not.toHaveAttribute(
       "aria-disabled",
@@ -975,15 +978,15 @@ describe("Assets model filter", () => {
   it("takes the column back when the model filter is cleared", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    await chooseByLabel(user, "类别", "网络设备")
-    await chooseByLabel(user, "型号", "Dell Latitude 5420")
+    await filterBy(user, "类别", "网络设备")
+    await filterBy(user, "型号", "Dell Latitude 5420")
 
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "ServiceTag" }))
     await user.keyboard("{Escape}")
     expect(await screen.findByRole("columnheader", { name: "ServiceTag" })).toBeInTheDocument()
 
-    await chooseByLabel(user, "型号", "全部型号")
+    await filterBy(user, "型号", "全部型号")
     await waitFor(() =>
       expect(screen.queryByRole("columnheader", { name: "ServiceTag" })).not.toBeInTheDocument(),
     )
@@ -1034,8 +1037,8 @@ describe("Assets columns from direct device bindings", () => {
   ] as const)("unlocks inherited columns (category=%s, %s=%s)", async (category, filter, value) => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    if (category) await chooseByLabel(user, "类别", "网络设备")
-    await chooseByLabel(user, filter, value)
+    if (category) await filterBy(user, "类别", "网络设备")
+    await filterBy(user, filter, value)
     await user.click(screen.getByRole("button", { name: "显示列" }))
     for (const name of ["Vendor tag", "Shared tag"]) {
       const item = await screen.findByRole("menuitemcheckbox", { name })
@@ -1063,7 +1066,7 @@ describe("Assets columns from direct device bindings", () => {
     expect(screen.getByRole("menuitemcheckbox", { name: "固件版本" })).toHaveAttribute("aria-disabled", "true")
     await user.keyboard("{Escape}")
     for (const model of ["Acme Router", "Unbranded"]) {
-      await chooseByLabel(user, "型号", model)
+      await filterBy(user, "型号", model)
       await user.click(screen.getByRole("button", { name: "显示列" }))
       for (const name of ["Vendor tag", "Shared tag", "Model tag"]) {
         expect(screen.getByRole("menuitemcheckbox", { name })).toHaveAttribute("aria-disabled", "true")
@@ -1075,18 +1078,18 @@ describe("Assets columns from direct device bindings", () => {
   it("keeps inherited columns for a sibling model but hides them after the vendor filter is cleared", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    await chooseByLabel(user, "厂商", "Dell")
+    await filterBy(user, "厂商", "Dell")
     await user.click(screen.getByRole("button", { name: "显示列" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "Shared tag" }))
     await user.keyboard("{Escape}")
     expect(await screen.findByRole("columnheader", { name: "Shared tag" })).toBeInTheDocument()
-    await chooseByLabel(user, "型号", "Dell OptiPlex")
+    await filterBy(user, "型号", "Dell OptiPlex")
     expect(screen.getByRole("columnheader", { name: "Shared tag" })).toBeInTheDocument()
-    await chooseByLabel(user, "型号", "全部型号")
+    await filterBy(user, "型号", "全部型号")
     expect(screen.getByRole("columnheader", { name: "Shared tag" })).toBeInTheDocument()
-    await chooseByLabel(user, "厂商", "全部厂商")
+    await filterBy(user, "厂商", "全部厂商")
     expect(screen.queryByRole("columnheader", { name: "Shared tag" })).not.toBeInTheDocument()
-    await chooseByLabel(user, "厂商", "Dell")
+    await filterBy(user, "厂商", "Dell")
     expect(await screen.findByRole("columnheader", { name: "Shared tag" })).toBeInTheDocument()
   })
 })
@@ -1115,7 +1118,7 @@ describe("Assets vendor filter", () => {
       </>,
     )
     await screen.findByLabelText(/共 1 条/)
-    await chooseByLabel(user, "厂商", "Dell")
+    await filterBy(user, "厂商", "Dell")
 
     await waitFor(() => {
       const asked = get.mock.calls
@@ -1132,9 +1135,11 @@ describe("Assets vendor filter", () => {
   // model belonged to categories; 026 severed that, and "which Dell laptops do
   // we have" stopped needing a category picked first.
   it("offers both the vendor and the model filter before any category is chosen", async () => {
+    const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    expect(await screen.findByRole("combobox", { name: "厂商" })).toBeInTheDocument()
-    expect(screen.getByRole("combobox", { name: "型号" })).toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "添加筛选" }))
+    expect(await screen.findByRole("option", { name: "厂商" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "型号" })).toBeInTheDocument()
   })
 
   // One direction only. A control that fills itself in when you touch another
@@ -1143,17 +1148,27 @@ describe("Assets vendor filter", () => {
   it("厂商缩小型号候选，但选型号不反向填厂商", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    await screen.findByRole("combobox", { name: "厂商" })
+    await screen.findByLabelText(/共 1 条/)
+    const openModels = async () => {
+      await user.click(screen.getByRole("button", { name: "添加筛选" }))
+      await user.click(await screen.findByRole("option", { name: "型号" }))
+      await screen.findByRole("combobox", { name: "型号" })
+    }
 
-    await user.click(screen.getByRole("combobox", { name: "型号" }))
+    await openModels()
     const before = screen.getAllByRole("option").length
+    // Closed without a choice, the chip goes: a filter that filters nothing
+    // is not one.
     await user.keyboard("{Escape}")
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: "型号" })).not.toBeInTheDocument(),
+    )
 
-    await user.click(screen.getByRole("combobox", { name: "厂商" }))
-    await user.click(within(screen.getByRole("listbox")).getByText("Acme"))
-
-    await user.click(screen.getByRole("combobox", { name: "型号" }))
+    await filterBy(user, "厂商", "Acme")
+    await openModels()
     expect(screen.getAllByRole("option").length).toBeLessThan(before)
+    await user.keyboard("{Escape}")
+    expect(screen.getByRole("combobox", { name: "厂商" })).toHaveTextContent("Acme")
   })
 
   // Expanding a group gives its fields to whatever was bound, and after that
@@ -1191,7 +1206,7 @@ describe("Assets vendor filter", () => {
 
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
 
     await user.click(await screen.findByRole("button", { name: "显示列" }))
     expect(await screen.findByRole("menuitemcheckbox", { name: "ServiceTag" })).toHaveAttribute(
@@ -1200,7 +1215,7 @@ describe("Assets vendor filter", () => {
     )
 
     await user.keyboard("{Escape}")
-    await chooseByLabel(user, "厂商", "Dell")
+    await filterBy(user, "厂商", "Dell")
     await user.click(screen.getByRole("button", { name: "显示列" }))
     expect(await screen.findByRole("menuitemcheckbox", { name: "ServiceTag" })).not.toHaveAttribute(
       "aria-disabled",
@@ -1319,7 +1334,7 @@ describe("Assets selection", () => {
     await user.click(box(3))
     expect(await screen.findByText(/已选 2 台/)).toBeInTheDocument()
 
-    await chooseByLabel(user, "类别", "服务器")
+    await filterBy(user, "类别", "服务器")
 
     // Still two, and the bar has not quietly recounted what is on screen.
     expect(await screen.findByText(/已选 2 台/)).toBeInTheDocument()

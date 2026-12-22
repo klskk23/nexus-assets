@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { DownloadSimple, Printer, Trash } from "@phosphor-icons/react"
 
 import { invalidateAssets } from "@/features/assets/invalidateAssets"
-import { api, ApiError } from "@/lib/api"
+import { api } from "@/lib/api"
 import { t, tImport, tTransfer } from "@/i18n"
 import { usePermissions } from "@/features/auth/usePermissions"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
@@ -19,6 +19,8 @@ interface Props {
   selected: string[]
   onClear: () => void
   onDone: (message: string) => void
+  /** A refusal from the bar's own delete. */
+  onError: (e: unknown) => void
   /** Opens the export dialog on these devices. Owned by the page, because the
    *  same dialog serves the toolbar and the row menu. */
   onExport: () => void
@@ -30,8 +32,11 @@ const QUICK: TransferAction[] = ["checkout", "checkin", "transfer"]
 /**
  * The bar that rises once rows are ticked.
  *
- * One row, at the height of the buttons it holds: it floats over the table it
- * is about, so every extra line of it is a line of the table nobody can read.
+ * One row, at the height of the buttons it holds. It stands on the table's
+ * bottom edge (033 decision 259, via TableFrame's `bar`): sticky to the bottom
+ * of the window while the table runs past it, and under the last row -- not
+ * over it -- once the table ends. It used to float 22px above the bottom of
+ * the page, where at the end of a long list it sat on the last row.
  *
  * It composes nothing itself. Each transfer button opens the shared dialog
  * with that action preselected, so the list page and the detail page cannot
@@ -45,7 +50,7 @@ const QUICK: TransferAction[] = ["checkout", "checkin", "transfer"]
  * because the prototype draws them there (decision 215); the dialog they open
  * still asks, and the other two actions are still reachable through it.
  */
-export function ActionBar({ selected, onClear, onDone, onExport }: Props) {
+export function ActionBar({ selected, onClear, onDone, onError, onExport }: Props) {
   const queryClient = useQueryClient()
   const { deniedReason } = usePermissions()
   const [action, setAction] = useState<TransferAction | null>(null)
@@ -64,7 +69,7 @@ export function ActionBar({ selected, onClear, onDone, onExport }: Props) {
       onDone(t.assets.deletedCount(res.deleted))
       onClear()
     },
-    onError: (e) => onDone(e instanceof ApiError ? e.message : t.common.error),
+    onError,
   })
 
   if (selected.length === 0) return null
@@ -73,7 +78,11 @@ export function ActionBar({ selected, onClear, onDone, onExport }: Props) {
     /* z-20 because the table's pinned columns carry an opaque background and a
      * stacking order of their own; without it the bar was painted over by the
      * very rows it floats above. */
-    <div className="sticky bottom-[22px] z-20 flex justify-center">
+    <div
+      role="region"
+      aria-label={tTransfer.actions.selected(selected.length)}
+      className="sticky bottom-0 z-20"
+    >
       <div className="bg-card flex flex-wrap items-center gap-1.5 rounded-lg py-2 pr-2 pl-4 shadow-lg">
         <span className="text-accent-300 mr-1.5 text-[13px] whitespace-nowrap">
           {tTransfer.actions.selected(selected.length)}

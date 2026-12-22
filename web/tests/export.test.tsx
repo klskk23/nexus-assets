@@ -6,6 +6,7 @@ import { Assets } from "@/routes/Assets"
 import { renderWithProviders } from "@/test/renderWithProviders"
 import { statusRoute } from "./fixtures/statuses"
 import { chooseByLabel } from "@/test/choose"
+import { filterBy } from "@/test/filters"
 import { stubDownloads, type Downloads } from "@/test/downloads"
 
 vi.mock("react-router", async () => {
@@ -219,7 +220,7 @@ describe("export from the asset list", () => {
     const user = userEvent.setup()
     renderWithProviders(<Assets />)
     await screen.findByRole("button", { name: "导出 CSV" })
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
 
     const dialog = await openExport(user)
     expect(within(dialog).getByLabelText("资产类别")).toHaveTextContent("网络设备")
@@ -267,8 +268,8 @@ describe("export from the asset list", () => {
     renderWithProviders(<Assets />)
     await screen.findByRole("button", { name: "导出 CSV" })
 
-    await user.type(screen.getByLabelText(/搜索资产/), "4D5E")
-    await chooseByLabel(user, "状态", "已签出")
+    await user.type(screen.getByLabelText(/搜索或扫码/), "4D5E")
+    await user.click(await screen.findByRole("tab", { name: /^已签出/ }))
 
     const dialog = await openExport(user)
     await chooseByLabel(user, "资产类别", "网络设备")
@@ -284,7 +285,7 @@ describe("export from the asset list", () => {
     renderWithProviders(<Assets />)
     await screen.findByRole("button", { name: "导出 CSV" })
 
-    await chooseByLabel(user, "类别", "网络设备")
+    await filterBy(user, "类别", "网络设备")
     await user.click(screen.getByLabelText("含子类别"))
 
     const dialog = await openExport(user)

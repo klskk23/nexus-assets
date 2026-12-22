@@ -51,6 +51,28 @@ export function useAddress() {
     [setSearchParams],
   )
 
+  /**
+   * Swaps the whole question for another one -- a saved view. The page size
+   * stays: it is how this person likes to read, not part of what they asked.
+   * The page goes, as with any change of question.
+   */
+  const replaceFilters = useCallback(
+    (query: string) => {
+      setSearchParams(
+        (prev): URLSearchParamsInit => {
+          const next = new URLSearchParams(query)
+          next.delete("page")
+          const limit = prev.get("limit")
+          if (limit) next.set("limit", limit)
+          else next.delete("limit")
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
   const page = readPage(searchParams)
   const pageSize = readPageSize(searchParams)
   // Only what differs from the default goes in, so a plain list has a plain
@@ -64,7 +86,7 @@ export function useAddress() {
     [write],
   )
 
-  return { searchParams, write, page, pageSize, setPage, setPageSize }
+  return { searchParams, write, replaceFilters, page, pageSize, setPage, setPageSize }
 }
 
 export function readPage(searchParams: URLSearchParams): number {
@@ -75,4 +97,23 @@ export function readPage(searchParams: URLSearchParams): number {
 export function readPageSize(searchParams: URLSearchParams): number {
   const n = Number(searchParams.get("limit"))
   return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]
+}
+
+/** Keys that place the reader in a list rather than say what the list is. */
+const PLACEMENT = ["page", "limit", "new"]
+
+/**
+ * A list's question in one canonical spelling: placement and empty values
+ * out, keys sorted. Two addresses that ask the same thing compare equal --
+ * which is how the views menu knows which saved view is the one on screen.
+ * The server stores a view the same way (internal/views NormaliseQuery).
+ */
+export function canonicalFilters(query: string | URLSearchParams): string {
+  const params = new URLSearchParams(query)
+  const out = new URLSearchParams()
+  for (const [key, value] of params) {
+    if (!PLACEMENT.includes(key) && value !== "") out.append(key, value)
+  }
+  out.sort()
+  return out.toString()
 }

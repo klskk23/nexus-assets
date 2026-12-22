@@ -4,8 +4,8 @@ import { useNavigate, useNavigationType } from "react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { invalidateAssets } from "@/features/assets/invalidateAssets"
-import { api, ApiError } from "@/lib/api"
-import { NONE, fromNone, toNone } from "@/lib/select"
+import { api } from "@/lib/api"
+import { notify } from "@/lib/notify"
 import type {
   Asset,
   AssetPage,
@@ -21,7 +21,6 @@ import { modelLabel } from "@/lib/metaTypes"
 import { cn } from "cn"
 import { t, tImport, tTransfer } from "@/i18n"
 import { StatusBadge } from "@/features/statuses/StatusBadge"
-import { useStatuses } from "@/features/statuses/useStatuses"
 import { StateBoundary } from "@/components/StateBoundary"
 import { Ellipsis } from "@/features/common/Ellipsis"
 import {
@@ -43,13 +42,14 @@ import {
 import { usePermissions } from "@/features/auth/usePermissions"
 import { ExportDialog } from "@/features/assets/ExportDialog"
 import { NewAssetDialog } from "@/features/assets/NewAssetDialog"
-import { SearchSelect } from "@/features/common/SearchSelect"
+import { FilterBar, type FilterDimension } from "@/features/assets/FilterBar"
+import { SavedViews } from "@/features/assets/SavedViews"
+import { StatusTabs } from "@/features/assets/StatusTabs"
 import { FOLD_ABOVE } from "@/features/common/useFoldable"
 import { useAddress } from "@/features/common/useAddress"
 import { useComposedInput } from "@/features/common/useComposedInput"
 import { ImportDialog } from "@/features/import/ImportDialog"
 import { TableFrame } from "@/features/common/TableFrame"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useSelection } from "@/features/assets/useSelection"
@@ -61,7 +61,12 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -73,14 +78,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -108,7 +105,6 @@ function cellText(v: unknown): string {
 export function Assets() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const statuses = useStatuses()
   const searchRef = useRef<HTMLInputElement>(null)
 
   // Every filter is read from the address on every render (033 decision 255):
@@ -116,7 +112,8 @@ export function Assets() {
   // device page links back with the ones it was opened from, and the sidebar's
   // plain /assets means none. A copy in useState read the address once and
   // wrote itself back from then on, which is what W-2 and W-4 were.
-  const { searchParams, write, page, pageSize, setPage, setPageSize } = useAddress()
+  const { searchParams, write, replaceFilters, page, pageSize, setPage, setPageSize } =
+    useAddress()
   const q = searchParams.get("q") ?? ""
   const setQ = (next: string) => write({ q: next })
   const search = useComposedInput(q, setQ)
@@ -167,7 +164,6 @@ export function Assets() {
   // a surprise for anyone who right-clicked a row they had not ticked.
   const [printingOne, setPrintingOne] = useState<string | null>(null)
   const { enabled: printing } = usePrinting()
-  const [done, setDone] = useState<string | null>(null)
   // The overview's quick-entry card links here with `new=1` and a category
   // already picked. Taken once and then out of the address: a dialog is not a
   // place, and leaving it there would reopen it on every return.
@@ -188,11 +184,12 @@ export function Assets() {
   const removeOne = useMutation({
     mutationFn: (a: Asset) =>
       api.del<void>(`/assets/${a.id}?confirm=${encodeURIComponent(a.display_name)}`),
-    onSuccess: () => {
+    onSuccess: (_, a) => {
       setDeleting(null)
       invalidateAssets(queryClient)
+      notify.success(t.assets.deleted(a.display_name))
     },
-    onError: (e) => setDone(e instanceof ApiError ? e.message : t.common.error),
+    onError: notify.error,
   })
 
   // A barcode scanner types into whatever has focus. Without this the operator
@@ -202,6 +199,22 @@ export function Assets() {
   useEffect(() => {
     searchRef.current?.focus()
     searchRef.current?.select()
+  }, [])
+
+  // "/" puts the cursor in the search box from anywhere on the page (033
+  // decision 260) -- except where "/" is something being typed: another box,
+  // a text area, an open dialog's field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return
+      e.preventDefault()
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
   }, [])
 
   // Export takes the filters and nothing else: a CSV of whichever page you
@@ -223,6 +236,11 @@ export function Assets() {
     params.set("holder_id", holderId)
     if (holderDescendants) params.set("holder_include_descendants", "true")
   }
+
+  // What the status tabs count under: everything but the status itself, which
+  // each tab supplies for its own number.
+  const countParams = new URLSearchParams(params)
+  countParams.delete("status")
 
   const listParams = new URLSearchParams(params)
   listParams.set("limit", String(pageSize))
@@ -307,6 +325,11 @@ export function Assets() {
     queryFn: () => api.get<AssetPage>(`/assets?${listParams.toString()}`),
     placeholderData: (prev) => prev,
   })
+
+  // The list's own address goes along, so the device page's way back returns
+  // to this page of this question (decision 263).
+  const openDevice = (id: string) =>
+    navigate({ pathname: `/assets/${id}`, search: searchParams.toString() })
 
   // In display order: the range gesture counts rows as they are seen, and the
   // header checkbox means "this page", not "everything loaded".
@@ -402,6 +425,96 @@ export function Assets() {
   )
   const total = assets.data?.total ?? 0
 
+  // Owned by the page, placed by the frame: it stands at the table's bottom
+  // edge (decision 259) rather than floating over the page.
+  const actionBar = (
+    <ActionBar
+      selected={selection.ids}
+      onClear={selection.clear}
+      onDone={notify.success}
+      onError={notify.error}
+      onExport={() => setExporting(true)}
+    />
+  )
+
+  // The five filters that are not status or search, in the order "+ Filter"
+  // offers them. Each value is read from the address, as before; the chip
+  // only changes where the control stands.
+  const dimensions: FilterDimension[] = [
+    {
+      id: "category",
+      label: t.assets.category,
+      placeholder: t.assets.allCategories,
+      value: categoryId,
+      onChange: setCategoryId,
+      // The row leads with the name and searches the path too: a category's
+      // own name is short and repeats across the tree, and what people
+      // remember is where it sits.
+      options: (categories.data ?? []).map((c) => ({ value: c.id, label: c.name, keywords: c.path })),
+      extra: (
+        <Field orientation="horizontal" className="w-auto">
+          <Checkbox
+            id="descendants"
+            checked={includeDescendants}
+            onCheckedChange={(v) => setIncludeDescendants(v === true)}
+          />
+          <FieldLabel htmlFor="descendants">{t.assets.includeDescendants}</FieldLabel>
+        </Field>
+      ),
+    },
+    {
+      id: "owner",
+      label: t.assets.owner,
+      placeholder: t.assets.allOwners,
+      value: ownerId,
+      onChange: setOwnerId,
+      options: (users.data ?? [])
+        .filter((u) => u.status === "active" || u.id === ownerId)
+        .map((u) => ({ value: u.id, label: u.name })),
+    },
+    {
+      id: "holder",
+      label: t.assets.holderFilter,
+      placeholder: t.assets.allHolders,
+      value: holderId,
+      onChange: setHolderId,
+      // Arriving from the holders page means "here and below"; the chip says
+      // so, or its count would not match the one on the page it came from.
+      options: (holders.data ?? []).map((h) => ({
+        value: h.id,
+        label: h.id === holderId && holderDescendants ? t.assets.holderWithDescendants(h.name) : h.name,
+      })),
+    },
+    {
+      id: "vendor",
+      label: t.assets.vendorFilter,
+      placeholder: t.assets.allVendors,
+      value: vendorId,
+      onChange: setVendorId,
+      options: vendorList.map((v) => ({ value: v.id, label: v.name })),
+    },
+    {
+      // Not inside a category: 026 severed models from categories. The vendor
+      // narrows it instead -- one direction only, because a control that
+      // fills itself in when you touch another one changed without being
+      // asked.
+      id: "model",
+      label: t.assets.modelFilter,
+      placeholder: t.assets.allModels,
+      value: modelId,
+      onChange: setModelId,
+      options: modelList
+        .filter((m) => vendorId === "" || m.vendor_id === vendorId)
+        .map((m) => ({
+          value: m.id,
+          label: modelLabel(m),
+          // Model names carry part numbers, and people search by the maker as
+          // often as by the number.
+          keywords: m.vendor_name,
+        })),
+    },
+  ]
+
   return (
     <div className="grid gap-[22px]">
       <PageHeader title={t.assets.title}>
@@ -437,12 +550,17 @@ export function Assets() {
       {/* The list is one thing seen in three parts: the controls that narrow
           it, the rows, and the pager under them. */}
       <div className="grid gap-[22px]">
-        {/* One row (handoff §3: wrap, 8px gap, the search at 260 with the glass
-            inside its 30px inset, every control 34px tall). The labels are
-            read out but not drawn: each control already shows what it is --
-            the magnifier, "全部类别", "全部状态" -- so drawing a caption above
-            each one only pushed the filters onto three lines. */}
-        <div className="flex flex-wrap items-center gap-2 [&_[data-slot=button][role=combobox]]:h-[34px]">
+        {/* Two rows (033 decision 256). The tabs say what state the devices
+            are in and how many of each, under every other filter; the views
+            menu sits at their end because a view usually picks a tab too.
+            Below, the search -- still the first thing on the page, because a
+            scanner types into whatever has focus -- and the filters in force
+            as chips, with "+ Filter" for the rest. */}
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <StatusTabs value={status} onChange={setStatus} filters={countParams} />
+          <SavedViews current={searchParams} onApply={replaceFilters} />
+        </div>
+        <div className="-mt-2.5 flex flex-wrap items-center gap-2 [&_[data-slot=button][role=combobox]]:h-[34px]">
           <Field className="w-[260px]">
             <FieldLabel htmlFor="q" className="sr-only">
               {t.assets.search}
@@ -455,136 +573,34 @@ export function Assets() {
                 id="q"
                 ref={searchRef}
                 placeholder={t.assets.searchPlaceholder}
+                aria-keyshortcuts="/"
                 {...search}
               />
+              <InputGroupAddon align="inline-end">
+                <InputGroupText
+                  aria-hidden
+                  className="border-border text-neutral-500 rounded-sm border px-1.5 font-mono text-[11px] leading-4"
+                >
+                  {t.assets.searchShortcut}
+                </InputGroupText>
+              </InputGroupAddon>
             </InputGroup>
           </Field>
 
-          <Field className="w-auto">
-            <FieldLabel htmlFor="category" className="sr-only">
-              {t.assets.category}
-            </FieldLabel>
-            {/* The row leads with the name and searches the path too: a
-                category's own name is short and repeats across the tree, and
-                what people remember is where it sits. */}
-            <SearchSelect
-              id="category"
-              className="w-44"
-              value={categoryId}
-              onChange={setCategoryId}
-              placeholder={t.assets.allCategories}
-              options={(categories.data ?? []).map((c) => ({
-                value: c.id,
-                label: c.name,
-                keywords: c.path,
-              }))}
-            />
-          </Field>
-
-          <Field className="w-auto">
-            <FieldLabel htmlFor="status" className="sr-only">
-              {t.assets.statusLabel}
-            </FieldLabel>
-            <Select value={toNone(status)} onValueChange={(v) => setStatus(fromNone(v))}>
-              <SelectTrigger id="status" size="sm" className="w-36">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={NONE}>{t.assets.allStatuses}</SelectItem>
-                  {statuses.statuses.map(({ key: k, label: v }) => (
-                    <SelectItem key={k} value={k}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-
-          <Field className="w-auto">
-            <FieldLabel htmlFor="owner" className="sr-only">
-              {t.assets.owner}
-            </FieldLabel>
-            <SearchSelect
-              id="owner"
-              className="w-40"
-              value={ownerId}
-              onChange={setOwnerId}
-              placeholder={t.assets.allOwners}
-              options={(users.data ?? [])
-                .filter((u) => u.status === "active")
-                .map((u) => ({ value: u.id, label: u.name }))}
-            />
-          </Field>
-
-          <Field className="w-auto">
-            <FieldLabel htmlFor="holder" className="sr-only">
-              {t.assets.holderFilter}
-            </FieldLabel>
-            <SearchSelect
-              id="holder"
-              className="w-40"
-              value={holderId}
-              onChange={setHolderId}
-              placeholder={t.assets.allHolders}
-              options={(holders.data ?? []).map((h) => ({ value: h.id, label: h.name }))}
-            />
-          </Field>
-
-          <Field className="w-auto">
-            <FieldLabel htmlFor="vendor" className="sr-only">
-              {t.assets.vendorFilter}
-            </FieldLabel>
-            <SearchSelect
-              id="vendor"
-              className="w-40"
-              value={vendorId}
-              onChange={setVendorId}
-              placeholder={t.assets.allVendors}
-              options={vendorList.map((v) => ({ value: v.id, label: v.name }))}
-            />
-          </Field>
-
-          {/* No longer inside a category. A model belonged to categories once,
-              so a picker outside one would have offered choices that could not
-              match the rows; 026 severed that, and "which Dell laptops do we
-              have" stopped needing a category picked first.
-              The vendor narrows it instead -- one direction only, because a
-              control that fills itself in when you touch another one is a
-              control that changed without being asked. */}
-          <Field className="w-auto">
-            <FieldLabel htmlFor="model" className="sr-only">
-              {t.assets.modelFilter}
-            </FieldLabel>
-            <SearchSelect
-              id="model"
-              className="w-44"
-              value={modelId}
-              onChange={setModelId}
-              placeholder={t.assets.allModels}
-              options={modelList
-                .filter((m) => vendorId === "" || m.vendor_id === vendorId)
-                .map((m) => ({
-                  value: m.id,
-                  label: modelLabel(m),
-                  // Model names carry part numbers, and people search by the
-                  // maker as often as by the number.
-                  keywords: m.vendor_name,
-                }))}
-            />
-          </Field>
-
-          {categoryId && (
-            <Field orientation="horizontal" className="w-auto">
-              <Checkbox
-                id="descendants"
-                checked={includeDescendants}
-                onCheckedChange={(v) => setIncludeDescendants(v === true)}
-              />
-              <FieldLabel htmlFor="descendants">{t.assets.includeDescendants}</FieldLabel>
-            </Field>
-          )}
+          <FilterBar
+            dimensions={dimensions}
+            onClearAll={() =>
+              write({
+                category_id: null,
+                include_descendants: null,
+                owner_id: null,
+                holder_id: null,
+                holder_include_descendants: null,
+                vendor_id: null,
+                model_id: null,
+              })
+            }
+          />
 
           {/* The column picker used to be a bordered box of checkboxes standing
               between the filters and the table, as tall as it had fields. It is
@@ -683,6 +699,7 @@ export function Assets() {
         >
           <>
             <TableFrame
+              bar={actionBar}
               footer={
                 <Pager
                   page={page}
@@ -752,14 +769,26 @@ export function Assets() {
                             so four columns out of five looked clickable and
                             were not. */}
                         <TableRow
-                          className="group/row cursor-pointer"
+                          className="group/row cursor-pointer focus-visible:-outline-offset-2"
                           data-state={selection.has(a.id) ? "selected" : undefined}
-                          onClick={() =>
-                            navigate({
-                              pathname: `/assets/${a.id}`,
-                              search: searchParams.toString(),
-                            })
-                          }
+                          aria-selected={selection.has(a.id)}
+                          // A stop of its own, so the list works without a
+                          // mouse (033 decision 260): Enter opens the device,
+                          // Space ticks it. Only when the row itself has focus
+                          // -- a key pressed on the checkbox or a button in it
+                          // is that control's.
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return
+                            if (e.key === "Enter") {
+                              e.preventDefault()
+                              openDevice(a.id)
+                            } else if (e.key === " ") {
+                              e.preventDefault()
+                              selection.toggle(a.id, i)
+                            }
+                          }}
+                          onClick={() => openDevice(a.id)}
                         >
                           <TableCell
                             className="bg-well group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-[var(--row-selected)] group-data-[state=selected]/row:group-hover/row:bg-[var(--row-selected)] sticky left-0 z-[1] bg-[linear-gradient(to_right,transparent,var(--border-muted))] bg-[length:100%_1px] bg-bottom bg-no-repeat"
@@ -821,13 +850,14 @@ export function Assets() {
                               also open the device behind the dialog. Each carries
                               an aria-label -- an icon button with no accessible
                               name is a button a keyboard user cannot identify.
-                              Visible on hover and on focus, so tabbing through
-                              reaches something that can be seen. */}
+                              Always drawn (033 T036): appearing on hover left
+                              nothing to find for whoever was not hovering, and
+                              a touch screen never hovers. */}
                           <TableCell
                             className="bg-well group-hover/row:bg-[var(--row-hover)] group-data-[state=selected]/row:bg-[var(--row-selected)] group-data-[state=selected]/row:group-hover/row:bg-[var(--row-selected)] sticky right-0 z-[1] w-px bg-[linear-gradient(to_right,var(--border-muted),transparent)] bg-[length:100%_1px] bg-bottom bg-no-repeat shadow-[-14px_0_14px_-14px_rgba(0,0,0,.55)]"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity duration-[120ms] group-hover/row:opacity-100 focus-within:opacity-100">
+                            <div className="flex items-center justify-end gap-1">
                               {printing && (
                                 <Button
                                   variant="ghost"
@@ -852,12 +882,7 @@ export function Assets() {
                                 variant="ghost"
                                 size="icon-xs"
                                 aria-label={t.assets.rowDetail}
-                                onClick={() =>
-                                  navigate({
-                                    pathname: `/assets/${a.id}`,
-                                    search: searchParams.toString(),
-                                  })
-                                }
+                                onClick={() => openDevice(a.id)}
                               >
                                 <Info />
                               </Button>
@@ -927,13 +952,6 @@ export function Assets() {
         </StateBoundary>
       </div>
 
-      {done && (
-        <Alert role="status">
-          <Info />
-          <AlertDescription>{done}</AlertDescription>
-        </Alert>
-      )}
-
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
       <ExportDialog
         open={exporting}
@@ -951,12 +969,10 @@ export function Assets() {
         initialCategoryID={searchParams.get("category_id") ?? undefined}
       />
 
-      <ActionBar
-        selected={selection.ids}
-        onClear={selection.clear}
-        onDone={setDone}
-        onExport={() => setExporting(true)}
-      />
+      {/* With no rows there is no table to stand under, and a selection made
+          under another filter would otherwise be invisible -- and the row menu
+          stays off while one stands. */}
+      {assets.data?.items.length === 0 && actionBar}
 
       {printingOne && <PrintDialog ids={[printingOne]} onClose={() => setPrintingOne(null)} />}
 
@@ -968,7 +984,7 @@ export function Assets() {
         onOpenChange={(open) => !open && setRowTransfer(null)}
         initialAction={rowTransfer?.action ?? null}
         onDone={(n) => {
-          setDone(tTransfer.actions.done(n))
+          notify.success(tTransfer.actions.done(n))
           setRowTransfer(null)
         }}
       />

@@ -162,7 +162,7 @@ describe("W-2: the page in the address survives the mount", () => {
     renderWithProviders(app(), { route: "/assets?page=2" })
     await screen.findByRole("row", { name: new RegExp(SN) })
 
-    await user.type(screen.getByLabelText(/搜索资产/), "x")
+    await user.type(screen.getByLabelText(/搜索或扫码/), "x")
     await waitFor(() => expect(asked("/assets").at(-1)!.get("q")).toBe("x"))
     expect(asked("/assets").at(-1)!.get("offset")).toBe("0")
     expect(screen.getByTestId("where")).not.toHaveTextContent("page=")
@@ -183,8 +183,8 @@ describe("W-4: the address drives the page, not only on the first render", () =>
       expect(last.get("status")).toBeNull()
       expect(last.get("q")).toBeNull()
     })
-    expect(screen.getByLabelText(/搜索资产/)).toHaveValue("")
-    expect(screen.getByRole("combobox", { name: "状态" })).toHaveTextContent("全部状态")
+    expect(screen.getByLabelText(/搜索或扫码/)).toHaveValue("")
+    expect(screen.getByRole("tab", { name: /^全部/ })).toHaveAttribute("aria-selected", "true")
   })
 })
 
@@ -195,11 +195,11 @@ describe("W-1: a scan that lands on a device can be backed out of", () => {
     await user.click(screen.getByRole("link", { name: "侧栏资产" }))
     await screen.findByRole("row", { name: new RegExp(SN) })
 
-    await user.type(screen.getByLabelText(/搜索资产/), SN)
+    await user.type(screen.getByLabelText(/搜索或扫码/), SN)
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/assets\/a1/))
 
     await user.click(screen.getByRole("button", { name: "浏览器后退" }))
-    await screen.findByLabelText(/搜索资产/)
+    await screen.findByLabelText(/搜索或扫码/)
     // Long enough for the cached exact hit to have bounced it, which is what
     // it used to do.
     await new Promise((r) => setTimeout(r, 150))
@@ -214,11 +214,11 @@ describe("W-1: a scan that lands on a device can be backed out of", () => {
     renderWithProviders(app(), { route: "/" })
     await user.click(screen.getByRole("link", { name: "侧栏资产" }))
     await screen.findByRole("row", { name: new RegExp(SN) })
-    await user.type(screen.getByLabelText(/搜索资产/), SN)
+    await user.type(screen.getByLabelText(/搜索或扫码/), SN)
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/assets\/a1/))
 
     await user.click(screen.getByRole("button", { name: "浏览器后退" }))
-    const box = (await screen.findByLabelText(/搜索资产/)) as HTMLInputElement
+    const box = (await screen.findByLabelText(/搜索或扫码/)) as HTMLInputElement
     await waitFor(() => expect(box).toHaveFocus())
     expect(box.selectionStart).toBe(0)
     expect(box.selectionEnd).toBe(box.value.length)
@@ -234,11 +234,11 @@ describe("W-1: a scan that lands on a device can be backed out of", () => {
     const user = userEvent.setup()
     renderWithProviders(app(), { route: "/assets" })
     await screen.findByRole("row", { name: new RegExp(SN) })
-    await user.type(screen.getByLabelText(/搜索资产/), SN)
+    await user.type(screen.getByLabelText(/搜索或扫码/), SN)
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/assets\/a1/))
 
     await user.click(screen.getByRole("link", { name: "← 资产" }))
-    await screen.findByLabelText(/搜索资产/)
+    await screen.findByLabelText(/搜索或扫码/)
     await new Promise((r) => setTimeout(r, 150))
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/assets(\?|$)/)
   })

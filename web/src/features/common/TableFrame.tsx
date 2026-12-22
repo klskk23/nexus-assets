@@ -21,15 +21,23 @@ import { cn } from "cn"
  * scroller: it belongs to the table it pages, and a pager that scrolled
  * sideways with the columns would be a pager you have to go looking for.
  *
+ * `bar` goes between the rows and the footer: the asset list's selection bar
+ * (033 decision 259). Sticky to the bottom of the window while the table runs
+ * past it, and at the end of the table it stops under the last row instead of
+ * covering it -- which a bar floating over the page could not do.
+ *
  * Its own component because ten places had written the same classes out,
  * which is nine places to miss when that answer changes -- as it just did.
  */
 export function TableFrame({
   className,
   footer,
+  bar,
   children,
 }: {
   className?: string
+  /** Stands on the table's bottom edge; see above. */
+  bar?: ReactNode
   /** The pager, and anything else that belongs to the table as a whole. */
   footer?: ReactNode
   children: ReactNode
@@ -47,6 +55,7 @@ export function TableFrame({
       )}
     >
       {children}
+      {bar}
       {footer && <div className="flex flex-wrap items-center gap-2.5 px-1">{footer}</div>}
     </div>
   )
