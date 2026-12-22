@@ -1,5 +1,7 @@
 <!-- SPECKIT START -->
-当前计划：`specs/032-backend-correctness/spec.md`（基线是 v0.18.0 / 031 分支，不是 `main` —— 见其决策 233）
+当前计划：`specs/033-frontend-refine/spec.md`（前端精修，决策 250–266），基线是 `032-backend-correctness`
+（`specs/032-backend-correctness/spec.md`，它的基线又是 v0.18.0 / 031 分支，不是 `main` —— 见其决策 233）。
+032 与 033 一起发布，版本号发布时再定（033 决策 250）
 <!-- SPECKIT END -->
 
 必读：`.specify/memory/constitution.md`（五项原则、七条合并门禁）与当前 spec。
