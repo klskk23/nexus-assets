@@ -21,6 +21,7 @@ import (
 	"github.com/klskk23/nexus-assets/internal/schema"
 	"github.com/klskk23/nexus-assets/internal/store"
 	"github.com/klskk23/nexus-assets/internal/transfer"
+	"github.com/klskk23/nexus-assets/internal/views"
 )
 
 // Server wires the HTTP surface to the domain services.
@@ -42,6 +43,7 @@ type Server struct {
 	sessions  *auth.Sessions
 	printer   *printing.Client
 	keys      *auth.Keys
+	views     *views.Store
 	roles     *authz.Roles
 	webFS     fs.FS
 	logins    *auth.LoginLimiter
@@ -56,6 +58,7 @@ func NewServer(cfg *config.Config, db *store.Store, issuer *auth.Issuer, users *
 	return &Server{cfg: cfg, db: db, issuer: issuer, users: users, schema: sch,
 		holders: holders, assets: assets, transfers: transfers, importer: imp,
 		audit: aud, oidc: oidcFlow, sessions: sessions, keys: keys, roles: roles,
+		views:   views.New(db),
 		printer: printing.New(cfg.PrinterURL), webFS: webFS, logins: auth.NewLoginLimiter()}
 }
 
@@ -122,6 +125,10 @@ func (s *Server) Router() *gin.Engine {
 	authed.GET("/api-keys", s.listAPIKeys)
 	authed.POST("/api-keys", s.createAPIKey)
 	authed.DELETE("/api-keys/:id", s.revokeAPIKey)
+	authed.GET("/me/views", s.listViews)
+	authed.POST("/me/views", s.createView)
+	authed.PATCH("/me/views/:id", s.patchView)
+	authed.DELETE("/me/views/:id", s.deleteView)
 
 	authed.GET("/categories", s.listCategories)
 	authed.POST("/categories/preview", s.previewCategory)
@@ -226,6 +233,7 @@ func (s *Server) Router() *gin.Engine {
 	authed.POST("/users/:id/password", need(authz.UserManage), s.resetPassword)
 
 	authed.GET("/assets", s.listAssets)
+	authed.GET("/assets/status-counts", s.assetStatusCounts)
 	authed.POST("/assets", need(authz.AssetCreate), s.createAsset)
 	authed.GET("/assets/:id", s.getAsset)
 	authed.PATCH("/assets/:id", need(authz.AssetUpdate), s.patchAsset)

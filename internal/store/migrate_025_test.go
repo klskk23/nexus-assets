@@ -74,7 +74,7 @@ func TestMigrate025RewritesExponentFormNumbers(t *testing.T) {
 // latestMigration is the newest migration's version. Tests that upgrade
 // through Migrate() assert it; tests of an older migration's Down step back
 // to it first with stepDownTo024.
-const latestMigration = 25
+const latestMigration = 26
 
 // stepDownTo024 undoes every migration after 024, so the next Down is 024's.
 func stepDownTo024(t *testing.T, ctx context.Context, s *Store) {

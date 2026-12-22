@@ -240,6 +240,46 @@ paths:
         "409": { $ref: "#/components/responses/AssetWriteConflict" }
         "422": { $ref: "#/components/responses/Error" }
 
+  /assets/status-counts:
+    get:
+      tags: [assets]
+      summary: 资产列表状态页签的计数（033 决策 257）
+      description: >
+        接受与 `GET /assets` 相同的筛选参数，**忽略 `status`** —— 每个页签回答的是
+        「如果选了这个状态会有几台」，带着当前状态算会让其余页签全是 0。
+        与列表共用同一段筛选，数字不会和它标着的列表对不上。
+        每个状态都返回，计数为 0 的也返回，顺序同 `/statuses`；
+        设备仍带着、但状态集里已经没有的状态排在最后，所以各项之和恒等于 `total`。
+        读接口，不需要权限。
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category_id, in: query, schema: { type: string } }
+        - { name: include_descendants, in: query, schema: { type: boolean, default: true } }
+        - { name: owner_id, in: query, schema: { type: string } }
+        - { name: model_id, in: query, schema: { type: string } }
+        - { name: vendor_id, in: query, schema: { type: string } }
+        - { name: holder_type, in: query, schema: { type: string, enum: [user, entity] } }
+        - { name: holder_id, in: query, schema: { type: string } }
+        - { name: holder_include_descendants, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status_counts, total]
+                properties:
+                  status_counts:
+                    type: array
+                    items:
+                      type: object
+                      required: [status, count]
+                      properties:
+                        status: { type: string }
+                        count: { type: integer }
+                  total: { type: integer, description: 不分状态的台数，等于 status_counts 之和 }
+        "404": { $ref: "#/components/responses/Error" }
   /assets/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -1630,6 +1670,85 @@ paths:
       responses:
         "204": { description: No Content }
 
+  /me/views:
+    get:
+      tags: [auth]
+      summary: 当前账号的已存视图（033 决策 258）
+      description: >
+        资产列表的已存视图 = 一个名字加列表地址里的筛选串。归属账号，只有本人能看、改、删；
+        不需要权限，也不记审计（只改变一个人先看到什么，不改台账）。按创建先后排列。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SavedView" }
+    post:
+      tags: [auth]
+      summary: 新建视图
+      description: >
+        `query` 是列表地址 `?` 之后的部分。服务端去掉 `page`、`limit`、`new` 与空值，
+        按键排序后保存；剩下为空时拒绝（那就是「全部」）。键不做白名单：
+        列表本来就忽略不认识的键，白名单只会让新加的筛选存不进视图。
+        名字去掉首尾空白，1–40 个字，同一账号内不可重名（409 unique_conflict，error.fields.name）。
+        每个账号最多 50 个。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, query]
+              properties:
+                name: { type: string, maxLength: 40 }
+                query: { type: string, maxLength: 2000, example: "status=in_repair&category_id=…" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /me/views/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [auth]
+      summary: 改名、替换筛选，或两者都改
+      description: >
+        至少带 `name` 或 `query` 之一，规则同新建。别人的视图与不存在的视图一样回 404，
+        不泄露哪些 id 是真的。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 40 }
+                query: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedView" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [auth]
+      summary: 删除视图
+      responses:
+        "204": { description: No Content }
+        "404": { $ref: "#/components/responses/Error" }
+
   /rows:
     get:
       tags: [metadata]
@@ -2010,6 +2129,15 @@ components:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   schemas:
+    SavedView:
+      type: object
+      required: [id, name, query, created_at, updated_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        query: { type: string, description: 规范化后的筛选串，不含分页 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     HolderEntity:
       type: object
       required: [id, type, name, parent_id, note, is_default_stock]

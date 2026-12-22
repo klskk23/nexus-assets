@@ -362,6 +362,30 @@ say "category counts answer as an object"
 curl -fsS "http://127.0.0.1:$PORT/api/categories/counts" -H "Authorization: Bearer $TOKEN" \
   | grep -q '^{' 
 
+# The list page's status tabs (033 decision 257). The two devices recorded
+# above are both in stock; asking with status=retired must not narrow the
+# counts, because each tab answers "what if I picked this one".
+say "status counts ignore the status filter and add up to the total"
+STATUS_COUNTS="$(curl -fsS "http://127.0.0.1:$PORT/api/assets/status-counts?status=retired" \
+  -H "Authorization: Bearer $TOKEN")"
+echo "$STATUS_COUNTS" | grep -q '"status":"in_stock","count":2'
+echo "$STATUS_COUNTS" | grep -q '"total":2'
+test "$(curl -s -o /dev/null -w '%{http_code}' \
+  "http://127.0.0.1:$PORT/api/assets/status-counts" )" = 401
+
+# Saved views (033 decision 258): migration 026 built the table, and a round
+# trip through the routes proves they are in this binary. Paging is dropped.
+say "a saved view can be created, listed and deleted"
+VIEW="$(curl -fsS -X POST "http://127.0.0.1:$PORT/api/me/views" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke view","query":"status=in_stock&page=3"}')"
+echo "$VIEW" | grep -q '"query":"status=in_stock"'
+VIEW_ID="$(echo "$VIEW" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')"
+test -n "$VIEW_ID"
+curl -fsS "http://127.0.0.1:$PORT/api/me/views" -H "Authorization: Bearer $TOKEN" | grep -q 'Smoke view'
+test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+  "http://127.0.0.1:$PORT/api/me/views/$VIEW_ID" -H "Authorization: Bearer $TOKEN")" = 204
+
 # Printing is off unless an address is configured, and the interface asks this
 # endpoint whether to show anything printing-related at all. A deployment that
 # answered "true" here with no service behind it would put dead buttons on the

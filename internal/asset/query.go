@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -99,6 +100,72 @@ func (s *Service) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		return err
 	})
 	return res, err
+}
+
+// StatusCounts answers the list page's status tabs (033 decision 257): how
+// many devices each status would show, given every other filter on the page.
+//
+// The status filter itself is dropped, because each tab is the answer to "what
+// if I picked this one" -- a count that honoured the current status would put
+// a zero on every tab but the selected one.
+//
+// Every status is present, zeros included, in the configured order: a tab that
+// appears and vanishes as stock moves is a tab nobody can find twice. A status
+// that devices still carry but the set no longer has goes on the end, so the
+// tabs add up to the list's "all" -- the same rule the overview cards follow.
+//
+// It narrows through filterClause, the same function the list does. A count
+// with its own copy of the WHERE clause would be the second spelling of one
+// question this codebase keeps getting burned by; this one cannot drift from
+// the list it labels.
+func (s *Service) StatusCounts(ctx context.Context, f ListFilter) ([]StatusCount, error) {
+	var out []StatusCount
+	err := s.db.ReadTx(ctx, func(ctx context.Context, q store.Querier) error {
+		f.Status = ""
+		var discard ListResult
+		where, args, err := s.filterClause(ctx, q, f, &discard)
+		if err != nil {
+			return err
+		}
+		rows, err := q.QueryContext(ctx,
+			`SELECT status, count(*) FROM assets WHERE `+strings.Join(where, " AND ")+` GROUP BY status`,
+			args...)
+		if err != nil {
+			return fmt.Errorf("count assets by status: %w", err)
+		}
+		defer rows.Close()
+		byStatus := map[model.AssetStatus]int{}
+		for rows.Next() {
+			var st model.AssetStatus
+			var n int
+			if err := rows.Scan(&st, &n); err != nil {
+				return err
+			}
+			byStatus[st] = n
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		statuses, err := store.LoadStatusSet(ctx, q)
+		if err != nil {
+			return err
+		}
+		all := statuses.All()
+		out = make([]StatusCount, 0, len(all))
+		for _, st := range all {
+			out = append(out, StatusCount{Status: st.Key, Count: byStatus[st.Key]})
+			delete(byStatus, st.Key)
+		}
+		orphans := make([]StatusCount, 0, len(byStatus))
+		for st, n := range byStatus {
+			orphans = append(orphans, StatusCount{Status: st, Count: n})
+		}
+		sort.Slice(orphans, func(i, j int) bool { return orphans[i].Status < orphans[j].Status })
+		out = append(out, orphans...)
+		return nil
+	})
+	return out, err
 }
 
 // ErrTooMany refuses a request for more devices than one operation takes.

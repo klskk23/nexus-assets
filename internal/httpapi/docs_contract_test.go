@@ -53,6 +53,10 @@ func TestEmbeddedContractMatchesTheSpec(t *testing.T) {
 		"/field-groups/{id}":                "patch",
 		"/field-groups/{id}/bindings":       "post",
 		"/models/{id}/vendor-change-impact": "get",
+		// 033: the list page's status tabs.
+		"/assets/status-counts": "get",
+		"/me/views":             "post",
+		"/me/views/{id}":        "patch",
 	} {
 		if _, ok := doc.Paths[path][method]; !ok {
 			t.Errorf("the contract is missing %s %s", method, path)

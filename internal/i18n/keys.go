@@ -35,6 +35,13 @@ const (
 	KeyConfigAPIKey         = "key.from_config"
 	KeyConfigAPIKeyFixed    = "key.from_config_fixed"
 	KeyKeyDaysRange         = "err.key_days_range"
+	// Saved views on the asset list (033 decision 258).
+	KeyViewNameRequired = "view.name_required"
+	KeyViewNameTooLong  = "view.name_too_long"
+	KeyViewNameTaken    = "view.name_taken"
+	KeyViewQueryEmpty   = "view.query_empty"
+	KeyViewQueryTooLong = "view.query_too_long"
+	KeyViewTooMany      = "view.too_many"
 	// Why a Google sign-in was refused. Each one is something the person or
 	// their administrator can act on, so none of them may arrive as the
 	// generic server failure.

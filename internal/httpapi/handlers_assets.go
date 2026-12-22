@@ -23,9 +23,12 @@ type assetListResponse struct {
 	ExactMatchID string `json:"exact_match_id,omitempty"`
 }
 
-func (s *Server) listAssets(c *gin.Context) {
-	offset, limit := Paging(c)
-
+// listFilterFrom reads the list page's filters off the query string.
+//
+// One reader for the list and for the counts on its status tabs (033 decision
+// 257): a tab whose number came from a different reading of the same address
+// would label a list it does not describe.
+func listFilterFrom(c *gin.Context) asset.ListFilter {
 	f := asset.ListFilter{
 		Q:                  c.Query("q"),
 		CategoryID:         c.Query("category_id"),
@@ -44,8 +47,6 @@ func (s *Server) listAssets(c *gin.Context) {
 		// what all of them ask for. One switch cannot carry two defaults.
 		IncludeHolderDescendants: c.Query("holder_include_descendants") == "true",
 		AttrFilters:              map[string]string{},
-		Offset:                   offset,
-		Limit:                    limit,
 	}
 	// attr.<key>=<value>. An unknown key is ignored rather than rejected so a
 	// stale client schema cannot break the whole page.
@@ -54,6 +55,29 @@ func (s *Server) listAssets(c *gin.Context) {
 			f.AttrFilters[key] = v[0]
 		}
 	}
+	return f
+}
+
+// assetStatusCounts is how many devices each status tab would show (033
+// decision 257). Same filters as GET /assets, status ignored; every status is
+// present, zeros included. A read, so no permission, like the list itself.
+func (s *Server) assetStatusCounts(c *gin.Context) {
+	counts, err := s.assets.StatusCounts(c.Request.Context(), listFilterFrom(c))
+	if err != nil {
+		FailErr(c, err)
+		return
+	}
+	total := 0
+	for _, n := range counts {
+		total += n.Count
+	}
+	c.JSON(http.StatusOK, gin.H{"status_counts": counts, "total": total})
+}
+
+func (s *Server) listAssets(c *gin.Context) {
+	offset, limit := Paging(c)
+	f := listFilterFrom(c)
+	f.Offset, f.Limit = offset, limit
 
 	res, err := s.assets.List(c.Request.Context(), f)
 	if err != nil {
