@@ -94,7 +94,14 @@ paths:
         - { name: code, in: query, required: true, schema: { type: string } }
         - { name: state, in: query, required: true, schema: { type: string } }
       responses:
-        "302": { description: 成功后重定向至首页并下发令牌 }
+        "302":
+          description: >
+            成功：重定向到 `/login#token=…`（令牌在 fragment 里，不进服务端与代理日志）。
+            被拒：重定向到 `/login?error=<代码>`，代码是 `domain_not_allowed`、`no_hosted_domain`、
+            `email_unverified`、`no_email`、`email_malformed`、`subject_mismatch`、`account_disabled`
+            或 `oidc_failed` 之一（033 W-13）。**带代码而不带文案**：登录页只认这几个代码、
+            显示自己目录里的句子，其余一律当 `oidc_failed`，任何人都无法借链接让登录页说别的话。
+            具体是哪个域名、哪个地址，写在服务端日志里。
         "403": { $ref: "#/components/responses/Error" }
 
   /me:

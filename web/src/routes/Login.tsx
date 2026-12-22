@@ -30,9 +30,15 @@ export function Login() {
   // never reaches the server or a proxy log the way a query parameter would.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    // A code, shown as the catalogue's sentence for it -- never the text in
+    // the address, which anyone can put there in a link to this page (W-13).
     const failure = params.get("error")
     if (failure) {
-      setError(failure)
+      setError(
+        Object.hasOwn(t.login.refusals, failure)
+          ? t.login.refusals[failure]
+          : t.login.refusals.oidc_failed,
+      )
       return
     }
     const token = new URLSearchParams(window.location.hash.slice(1)).get("token")

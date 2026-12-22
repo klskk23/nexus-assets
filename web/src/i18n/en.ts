@@ -107,6 +107,17 @@ export const en: typeof zh = {
   },
 
   login: {
+    refusals: {
+      domain_not_allowed: "This email domain is not allowed to sign in. Use your company address, or ask an administrator to set up your account.",
+      no_hosted_domain:
+        "This sign-in carried no Workspace domain. If the company does not use Google Workspace, an administrator should set NEXUS_OIDC_REQUIRE_HD=false.",
+      email_unverified: "That Google account's email address is not verified.",
+      no_email: "That Google account provided no email address.",
+      email_malformed: "That Google account's email address is not a valid one.",
+      subject_mismatch: "This address belongs to an account tied to a different Google identity. Ask an administrator to set up your account.",
+      account_disabled: "This account has been disabled.",
+      oidc_failed: "Google sign-in did not complete. Try again; if it keeps failing, ask an administrator to check the server log.",
+    } as Record<string, string>,
     title: "Sign in",
     email: "Email",
     password: "Password",

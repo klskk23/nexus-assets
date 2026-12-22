@@ -92,6 +92,19 @@ export const zh = {
   },
 
   login: {
+    // What a refused Google sign-in comes back as (?error=<code>, W-13). Only
+    // these are shown; anything else in the address reads as `oidc_failed`.
+    refusals: {
+      domain_not_allowed: "这个邮箱域名不在允许范围内。请换公司邮箱，或请管理员为你建立账号。",
+      no_hosted_domain:
+        "这次登录没有携带 Workspace 域信息。公司若未使用 Google Workspace，请管理员把 NEXUS_OIDC_REQUIRE_HD 设为 false。",
+      email_unverified: "这个 Google 账号的邮箱未通过验证。",
+      no_email: "这个 Google 账号没有提供邮箱地址。",
+      email_malformed: "这个 Google 账号的邮箱地址不是合法格式。",
+      subject_mismatch: "这个邮箱对应的账号绑定的是另一个 Google 身份，请联系管理员为你建立账号。",
+      account_disabled: "该账号已被停用。",
+      oidc_failed: "Google 登录没有完成。请重试；若一直失败，请联系管理员查看服务端日志。",
+    } as Record<string, string>,
     title: "登录",
     email: "邮箱",
     password: "密码",

@@ -122,7 +122,7 @@ describe("user-facing copy stays in one place", () => {
     // Some groups are read by dynamic index (tStatuses.colors[status.color]),
     // so a literal ".key" will never appear for their members.
     const dynamic =
-      /(tStatuses\.colors|tMeta\.entityTypes|tMeta\.fieldTypes|tTransfer\.kind|tAudit\.actions|tAudit\.targets)\s*\[/
+      /(tStatuses\.colors|tMeta\.entityTypes|tMeta\.fieldTypes|tTransfer\.kind|tAudit\.actions|tAudit\.targets|t\.login\.refusals)\s*\[/
     const dynamicallyIndexed = dynamic.test(code)
 
     const statusLike = new Set([
@@ -132,6 +132,9 @@ describe("user-facing copy stays in one place", () => {
       "text", "number", "boolean", "date", "enum", "reference", "mac", "ip", "url", "computed",
       "category", "field", "binding", "model", "holder", "user", "status",
       "slate", "green", "blue", "amber", "red", "violet", "teal", "rose",
+      // The sign-in refusal codes the server redirects with (W-13).
+      "domain_not_allowed", "no_hosted_domain", "email_unverified", "no_email",
+      "email_malformed", "subject_mismatch", "account_disabled",
     ])
 
     const dead = [...keys].filter(

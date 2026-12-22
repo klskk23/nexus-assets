@@ -57,7 +57,7 @@ func (s *Server) oidcCallback(c *gin.Context) {
 		// and the log gets the cause, because a misconfigured client secret is
 		// invisible from the browser and used to be invisible here too.
 		log.Printf("oidc: sign-in refused: %v", err)
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(userText(c, err)))
+		c.Redirect(http.StatusFound, "/login?error="+signInRefusal(err))
 		return
 	}
 
@@ -71,14 +71,14 @@ func (s *Server) oidcCallback(c *gin.Context) {
 	// status check below covers the case where the domain does admit them.
 	if err := s.oidc.Admit(claims, s.invited(ctx, claims.Email)); err != nil {
 		log.Printf("oidc: sign-in refused for %s: %v", claims.Email, err)
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(userText(c, err)))
+		c.Redirect(http.StatusFound, "/login?error="+signInRefusal(err))
 		return
 	}
 
 	u, err := auth.UpsertUser(ctx, s.users, claims)
 	if errors.Is(err, auth.ErrOIDCSubjectMismatch) {
 		log.Printf("oidc: sign-in refused for %s: %v", claims.Email, err)
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(userText(c, err)))
+		c.Redirect(http.StatusFound, "/login?error="+signInRefusal(err))
 		return
 	}
 	if err != nil {
@@ -87,7 +87,7 @@ func (s *Server) oidcCallback(c *gin.Context) {
 		return
 	}
 	if u.Status != model.UserActive {
-		c.Redirect(http.StatusFound, "/login?error="+url.QueryEscape(i18n.M(i18n.KeyAccountDisabled).In(LangOf(c))))
+		c.Redirect(http.StatusFound, "/login?error=account_disabled")
 		return
 	}
 
@@ -115,4 +115,32 @@ func setStateCookie(c *gin.Context, value string, maxAge int) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	// isTLS, as the refresh cookie does: Request.TLS is nil behind a proxy.
 	c.SetCookie(stateCookie, value, maxAge, "/", "", isTLS(c), true)
+}
+
+// signInRefusal names a refused Google sign-in for the sign-in page (W-13).
+//
+// A code, not the sentence: the page used to print ?error= as given, so a
+// link to the real sign-in page could make it read anything at all. Now the
+// page shows catalogue text for the codes below and one general sentence for
+// anything else. What the code leaves out -- which domain, which address --
+// is in the server log next to it, where whoever can fix it looks.
+func signInRefusal(err error) string {
+	for _, c := range []struct {
+		code string
+		keys []string
+	}{
+		{"domain_not_allowed", []string{i18n.KeyOIDCDomainRefused, i18n.KeyOIDCHDNotAllowed, i18n.KeyDomainNotAllowed}},
+		{"no_hosted_domain", []string{i18n.KeyOIDCNoHostedDomain}},
+		{"email_unverified", []string{i18n.KeyOIDCEmailUnverified}},
+		{"no_email", []string{i18n.KeyOIDCNoEmail}},
+		{"email_malformed", []string{i18n.KeyOIDCEmailMalformed}},
+		{"subject_mismatch", []string{i18n.KeyOIDCSubjectMismatch}},
+	} {
+		for _, k := range c.keys {
+			if i18n.HasKey(err, k) {
+				return c.code
+			}
+		}
+	}
+	return "oidc_failed"
 }

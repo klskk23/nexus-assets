@@ -84,10 +84,11 @@ func (d DomainChecker) AdmitKnown(c IDTokenClaims) error { return d.identity(c) 
 
 // identity is what every sign-in must satisfy, whichever door it came through.
 //
-// Every refusal here carries a catalogue key. They all end up on the login page
-// through userText, which renders a keyless error as "server error" -- and that
-// tells the one person who could act on it, by signing in with the other
-// account or by correcting the allow list, nothing at all.
+// Every refusal here carries a catalogue key. The callback turns the key into
+// a code for the sign-in page (signInRefusal, 033 W-13) and logs the full
+// sentence; a keyless error would reach the page as the general failure, which
+// tells the one person who could act on it -- by signing in with the other
+// account or by correcting the allow list -- nothing at all.
 func (d DomainChecker) identity(c IDTokenClaims) error {
 	if !c.EmailVerified {
 		return i18n.M(i18n.KeyOIDCEmailUnverified)
