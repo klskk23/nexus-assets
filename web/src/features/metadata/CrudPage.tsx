@@ -297,8 +297,22 @@ export function CrudPage<T extends { id: string }>({
                   const tr = (
                     <TableRow
                       key={row.id}
-                      className={cn(onRowClick && "cursor-pointer")}
+                      className={cn(onRowClick && "cursor-pointer", "focus-visible:-outline-offset-2")}
                       onClick={onRowClick ? () => onRowClick(row) : undefined}
+                      // A tab stop whenever the row does anything (W-5, 033
+                      // decision 260). Enter is the click; the Menu key and
+                      // Shift+F10 already fire contextmenu at whatever has
+                      // focus, so the row menu needs nothing more.
+                      tabIndex={onRowClick || rowActions?.length ? 0 : undefined}
+                      onKeyDown={
+                        onRowClick
+                          ? (e) => {
+                              if (e.key !== "Enter" || e.target !== e.currentTarget) return
+                              e.preventDefault()
+                              onRowClick(row)
+                            }
+                          : undefined
+                      }
                     >
                       {cells}
                     </TableRow>

@@ -371,8 +371,16 @@ export function Audit() {
                               the record. So the row opens the values and the menu
                               narrows the question rather than acting on it. */}
                           <TableRow
-                            className={cn(hasChange && "cursor-pointer")}
+                            className={cn(hasChange && "cursor-pointer", "focus-visible:-outline-offset-2")}
                             onClick={() => hasChange && setDetail(e)}
+                            // Every row is a tab stop: each has a menu even
+                            // when it has no before and after (W-5).
+                            tabIndex={0}
+                            onKeyDown={(ev) => {
+                              if (ev.key !== "Enter" || ev.target !== ev.currentTarget || !hasChange) return
+                              ev.preventDefault()
+                              setDetail(e)
+                            }}
                           >
                             <TableCell
                               className="text-neutral-400 tabular-nums whitespace-nowrap"
