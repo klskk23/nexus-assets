@@ -1,4 +1,5 @@
 import { ArrowLeft, Check, Printer } from "@phosphor-icons/react"
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format"
 import { Hint } from "@/features/common/Hint"
 import { useEffect, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router"
@@ -366,7 +367,7 @@ export function AssetDetail() {
                 </div>
                 <div>
                   <dt className="text-neutral-500 text-xs">{t.assets.createdAt}</dt>
-                  <dd className="mt-1 tabular-nums">{asset.created_at.slice(0, 10)}</dd>
+                  <dd className="mt-1 tabular-nums">{formatDate(asset.created_at)}</dd>
                 </div>
               </dl>
 
@@ -491,8 +492,11 @@ export function AssetDetail() {
                           <ContextMenu key={ev.id}>
                             <ContextMenuTrigger asChild>
                               <TableRow>
-                                <TableCell className="text-neutral-400 whitespace-nowrap tabular-nums">
-                                  {new Date(ev.created_at).toLocaleString()}
+                                <TableCell
+                                  className="text-neutral-400 whitespace-nowrap tabular-nums"
+                                  title={formatDateTime(ev.created_at)}
+                                >
+                                  {formatRelative(ev.created_at)}
                                 </TableCell>
                                 <TableCell>
                                   <MovementCell event={ev} />

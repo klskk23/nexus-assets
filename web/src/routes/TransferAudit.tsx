@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format"
 import { Link, useSearchParams } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 import { CalendarBlank } from "@phosphor-icons/react"
@@ -193,7 +194,11 @@ export function TransferAudit() {
             <PopoverTrigger asChild>
               <Button variant="secondary" className="font-normal">
                 <CalendarBlank />
-                {range?.from ? range.from.toLocaleDateString() : tAudit.anyTime}
+                {range?.from
+                  ? range.to
+                    ? `${formatDate(range.from)} – ${formatDate(range.to)}`
+                    : formatDate(range.from)
+                  : tAudit.anyTime}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
@@ -256,8 +261,11 @@ export function TransferAudit() {
               <TableBody>
                 {(list.data?.items ?? []).map((it) => (
                   <TableRow key={it.id}>
-                    <TableCell className="text-neutral-400 tabular-nums whitespace-nowrap">
-                      {new Date(it.created_at).toLocaleString()}
+                    <TableCell
+                      className="text-neutral-400 tabular-nums whitespace-nowrap"
+                      title={formatDateTime(it.created_at)}
+                    >
+                      {formatRelative(it.created_at)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {/* The number, and a way to the device it names -- this

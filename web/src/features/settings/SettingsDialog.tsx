@@ -1,11 +1,12 @@
 import { Check, Copy } from "@phosphor-icons/react"
+import { formatDate } from "@/lib/format"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import type { User } from "@/lib/types"
-import { LANGS, LANG_NAMES, locale, t, tConfirm, type Lang } from "@/i18n"
+import { LANGS, LANG_NAMES, t, tConfirm, type Lang } from "@/i18n"
 import { useLanguage } from "@/i18n/useLanguage"
 import { ConfirmDialog } from "@/features/common/ConfirmDialog"
 import { TableFrame } from "@/features/common/TableFrame"
@@ -135,7 +136,7 @@ export function SettingsDialog({ onClose }: Props) {
   }
 
 
-  const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(locale()) : null)
+  const when = (iso?: string) => (iso ? formatDate(iso) : null)
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>

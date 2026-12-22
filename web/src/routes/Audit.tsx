@@ -1,4 +1,5 @@
 import { CalendarBlank } from "@phosphor-icons/react"
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format"
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import type { DateRange } from "react-day-picker"
@@ -8,7 +9,7 @@ import { api } from "@/lib/api"
 import type { User } from "@/lib/types"
 import { NONE, fromNone, toNone } from "@/lib/select"
 import { cn } from "cn"
-import { getLang, locale, tAudit } from "@/i18n"
+import { getLang, tAudit } from "@/i18n"
 import { StateBoundary } from "@/components/StateBoundary"
 import { SearchSelect } from "@/features/common/SearchSelect"
 import { ListToolbar } from "@/features/common/ListToolbar"
@@ -98,7 +99,7 @@ function dayOf(text: string): Date {
 }
 
 function dayText(d: Date): string {
-  return d.toLocaleDateString(locale())
+  return formatDate(d)
 }
 
 export function Audit() {
@@ -185,7 +186,7 @@ export function Audit() {
       : dayText(range.from)
 
   const describe = (e: Entry) =>
-    `${new Date(e.created_at).toLocaleString(locale())} · ${e.actor_name} · ` +
+    `${formatDateTime(e.created_at)} · ${e.actor_name} · ` +
     `${tAudit.actions[e.action] ?? e.action} · ${tAudit.targets[e.target_type] ?? e.target_type} ` +
     `${e.target_label ?? e.target_id}`
 
@@ -373,8 +374,11 @@ export function Audit() {
                             className={cn(hasChange && "cursor-pointer")}
                             onClick={() => hasChange && setDetail(e)}
                           >
-                            <TableCell className="text-neutral-400 tabular-nums whitespace-nowrap">
-                              {new Date(e.created_at).toLocaleString(locale())}
+                            <TableCell
+                              className="text-neutral-400 tabular-nums whitespace-nowrap"
+                              title={formatDateTime(e.created_at)}
+                            >
+                              {formatRelative(e.created_at)}
                             </TableCell>
                             <TableCell className="whitespace-nowrap">{e.actor_name}</TableCell>
                             <TableCell>

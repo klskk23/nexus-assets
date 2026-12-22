@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 
 import { Audit } from "@/routes/Audit"
 import { renderWithProviders } from "@/test/renderWithProviders"
+import { formatDateTime, formatRelative } from "@/lib/format"
 import { chooseByLabel } from "@/test/choose"
 import { chooseFromMenu } from "@/test/menu"
 
@@ -98,6 +99,18 @@ describe("Audit page", () => {
     const row = await screen.findByRole("row", { name: /管理员/ })
     expect(within(row).getByText("修改")).toBeInTheDocument()
     expect(within(row).getByText("字段")).toBeInTheDocument()
+  })
+
+  // 033 decision 261: the interface's convention, not the browser's. Older
+  // than this year, the short form is the whole day; the minute is in the
+  // cell's title for whoever needs it.
+  it("writes when in the interface's language, short, with the full time on hover", async () => {
+    renderWithProviders(<Audit />)
+    const row = await screen.findByRole("row", { name: /管理员/ })
+    const when = new Date("2026-08-28T09:00:00Z")
+    const cell = within(row).getByTitle(formatDateTime(when))
+    expect(cell).toHaveTextContent(formatRelative(when))
+    expect(cell.textContent).not.toMatch(/\d+\/\d+\/\d{4}/)
   })
 
   it("filters by target type", async () => {

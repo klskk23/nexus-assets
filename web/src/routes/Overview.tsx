@@ -1,4 +1,5 @@
 import { ChartBar, Plus } from "@phosphor-icons/react"
+import { formatDateTime, formatRelative } from "@/lib/format"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { useQuery } from "@tanstack/react-query"
@@ -294,8 +295,11 @@ export function Overview() {
                 <TableBody>
                   {(overview.data?.recent_transfers ?? []).map((it) => (
                     <TableRow key={it.id}>
-                      <TableCell className="text-neutral-400 whitespace-nowrap tabular-nums">
-                        {new Date(it.created_at).toLocaleString()}
+                      <TableCell
+                        className="text-neutral-400 whitespace-nowrap tabular-nums"
+                        title={formatDateTime(it.created_at)}
+                      >
+                        {formatRelative(it.created_at)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         <Link
