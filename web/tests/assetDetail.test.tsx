@@ -282,6 +282,36 @@ describe("AssetDetail", () => {
     expect(patch).toHaveBeenLastCalledWith("/assets/a1", expect.objectContaining({ note: "未保存备注", attrs: expect.objectContaining({ firmware: "9.9" }) }))
   })
 
+  // W-7. A save that never reached the server, or failed in a way that is
+  // not a refusal, used to show nothing at all -- or, once the client named
+  // a dropped connection, showed it in the green "saved" banner behind a
+  // dialog that had closed. The draft is the thing to protect: the dialog
+  // stays open with it, and says what went wrong where the person is looking.
+  it.each([
+    ["a dropped connection", new ApiError(0, "network_error", "连不上服务器，请检查网络后重试"), "连不上服务器，请检查网络后重试"],
+    ["an unexpected failure", new Error("boom"), "出错了"],
+  ])("keeps the draft and says so inside the dialog after %s", async (_, failure, said) => {
+    patch.mockRejectedValueOnce(failure)
+    const user = userEvent.setup()
+    renderWithProviders(<AssetDetail />)
+    await screen.findByText("112394521950")
+    const dialog = await openEdit(user)
+    await user.clear(within(dialog).getByLabelText("备注"))
+    await user.type(within(dialog).getByLabelText("备注"), "还没存上")
+    await user.click(within(dialog).getByRole("button", { name: "保存" }))
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(said)
+    expect(screen.getByRole("dialog")).toBe(dialog)
+    expect(within(dialog).getByLabelText("备注")).toHaveValue("还没存上")
+    // Nothing on the page claims it worked.
+    expect(screen.queryByText("已保存")).not.toBeInTheDocument()
+
+    // And trying again is one click.
+    patch.mockResolvedValueOnce({ ...asset, note: "还没存上", version: 4 })
+    await user.click(within(dialog).getByRole("button", { name: "保存" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  })
+
   it("puts a field-level save error next to its input", async () => {
     patch.mockRejectedValue(
       new ApiError(422, "validation_failed", "保存失败", { mac: "MAC 格式非法" }),
