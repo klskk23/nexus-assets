@@ -6,6 +6,7 @@ import { Users } from "@/routes/Users"
 import { renderWithProviders } from "@/test/renderWithProviders"
 import { listed } from "@/test/listing"
 import { ApiError } from "@/lib/api"
+import { choose } from "@/test/choose"
 
 const get = vi.fn()
 const post = vi.fn()
@@ -161,5 +162,34 @@ describe("the account editor", () => {
     expect(await within(await screen.findByRole("dialog")).findByRole("alert")).toHaveTextContent(
       "15 台设备",
     )
+  })
+})
+
+// W-11. The name and the role are two requests. When the second is refused --
+// the last administrator cannot be demoted -- the first has already landed,
+// and the list kept showing the old name until something else refreshed it.
+describe("a save that half lands", () => {
+  it("refreshes the list when the role is refused after the name was saved", async () => {
+    patch.mockImplementation((p: string) =>
+      p.endsWith("/role")
+        ? Promise.reject(new ApiError(409, "reference_blocked", "这是最后一个管理员，不能降级"))
+        : Promise.resolve({}),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<Users />)
+    const dialog = await openEditor(user, "admin@example.com")
+    const name = within(dialog).getByLabelText("姓名")
+    await user.clear(name)
+    await user.type(name, "总管")
+    await choose(user, within(dialog).getByRole("combobox", { name: "角色" }), "普通用户")
+
+    const listReads = () => get.mock.calls.filter(([p]) => String(p).startsWith("/users")).length
+    const before = listReads()
+    await user.click(within(dialog).getByRole("button", { name: "保存" }))
+
+    expect(await within(dialog).findByText("这是最后一个管理员，不能降级")).toBeInTheDocument()
+    expect(patch).toHaveBeenCalledWith("/users/u1", { name: "总管" })
+    // The name did change, so the list asks again.
+    await waitFor(() => expect(listReads()).toBeGreaterThan(before))
   })
 })
