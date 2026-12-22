@@ -266,6 +266,23 @@ describe("FieldEditor", () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith("/fields/spare"))
     expect(onClose).toHaveBeenCalled()
   })
+
+  // docs/rules/web-tables.md: a phrase that must be typed can be copied in one
+  // press. The delete dialog of 033 phase 1 replaced ConfirmDialog for fields
+  // and left its copy button behind.
+  it("lets the key be copied rather than retyped", async () => {
+    post.mockResolvedValue({ field_id: "spare", archived: 0, samples: [], requires_confirmation: false })
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    renderWithProviders(<FieldEditor field={field("text", { id: "spare", label: "备用" })} onClose={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "删除字段" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(await within(dialog).findByRole("button", { name: "复制待输入的内容" }))
+    expect(writeText).toHaveBeenCalledWith("k")
+    expect(await within(dialog).findByText("已复制")).toBeInTheDocument()
+  })
 })
 
 // The developer's bug (032 decision 241): a computed field that once reached
