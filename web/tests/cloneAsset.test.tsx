@@ -111,6 +111,26 @@ describe("single asset clone", () => {
     expect(await screen.findByText("已保存")).toBeInTheDocument()
   })
 
+  // 034 decision 278: every entry point can go on to the next device, and
+  // after a clone the next one carries the clone's values.
+  it("can go on recording after the clone, keeping its context and clearing its identity", async () => {
+    const user = userEvent.setup()
+    post.mockResolvedValue({ id: "new1", display_name: "N-1" })
+    renderWithProviders(<Session />)
+    await ready()
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "设备型号" })).toHaveTextContent("First"))
+    await user.type(screen.getByRole("textbox", { name: /serial/ }), "new-serial")
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole("button", { name: "本次已录入 1 台" })).toBeInTheDocument()
+    expect(screen.getByRole("dialog", { name: /克隆设备/ })).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: /serial/ })).toHaveValue("")
+    expect(screen.getByRole("textbox", { name: "备注" })).toHaveValue("")
+    expect(screen.getByRole("combobox", { name: "设备型号" })).toHaveTextContent("First")
+    expect(screen.getByRole("combobox", { name: "持有方" })).toHaveTextContent("默认仓库")
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   it("retries failed detail preparation without exposing an empty writable clone", async () => {
     const user = userEvent.setup()
     get.mockImplementation((p: string) => p === "/assets/source" ? Promise.reject(new Error("source unavailable")) : route(p))

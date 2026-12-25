@@ -1,11 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { act, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import { NewAssetDialog } from "@/features/assets/NewAssetDialog"
 import { renderWithProviders } from "@/test/renderWithProviders"
+import { ApiError } from "@/lib/api"
 import { statusRoute } from "./fixtures/statuses"
 import { chooseByLabel } from "@/test/choose"
+
+const toastSuccess = vi.fn()
+vi.mock("sonner", async () => {
+  const actual = await vi.importActual<typeof import("sonner")>("sonner")
+  return {
+    ...actual,
+    toast: Object.assign(vi.fn(), { ...actual.toast, success: (m: string) => toastSuccess(m) }),
+  }
+})
 
 const navigate = vi.fn()
 vi.mock("react-router", async () => {
@@ -398,5 +408,147 @@ describe("making a holder while recording a device", () => {
     const row = await screen.findByRole("option", { name: "新建持有方…" })
     expect(row).toHaveAttribute("aria-disabled", "true")
     expect(row.getAttribute("title")).toContain("新增持有方")
+  })
+})
+
+// 034 decisions 272-279: recording one device after another without closing
+// the form, keeping what the next one shares.
+describe("continuous entry", () => {
+  const withFirmware = {
+    ...schema,
+    fields: [
+      ...schema.fields,
+      { id: "f2", key: "firmware", label: "固件版本", type: "text", options: {}, is_unique: false, required: false, sort: 20 },
+    ],
+  }
+  beforeEach(() => {
+    toastSuccess.mockReset()
+    get.mockImplementation((p: string) => (p.includes("/schema") ? Promise.resolve(withFirmware) : route(p)))
+  })
+
+  async function fillFirst(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByRole("textbox", { name: /基准 MAC/ }), "001A2B3C4D5E")
+    await user.type(screen.getByRole("textbox", { name: /固件版本/ }), "2.1.3")
+    await user.type(screen.getByLabelText("备注"), "第一台的划痕")
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "持有方" })).toHaveTextContent("上海仓库"),
+    )
+  }
+
+  it("saves, stays, keeps what the next device shares and marks it", async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderWithProviders(<NewAssetDialog open onOpenChange={onOpenChange} initialCategoryID="rt" />)
+    await fillFirst(user)
+
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith("/assets", expect.objectContaining({ note: "第一台的划痕" }))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("已保存 112394521950"))
+    expect(await screen.findByRole("button", { name: "本次已录入 1 台" })).toBeInTheDocument()
+    expect(navigate).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+
+    // Cleared: the unique number and the note; the cursor is on the number.
+    const mac = screen.getByRole("textbox", { name: /基准 MAC/ })
+    expect(mac).toHaveValue("")
+    await waitFor(() => expect(mac).toHaveFocus())
+    expect(screen.getByLabelText("备注")).toHaveValue("")
+    // Kept: the category, the holder, and the non-unique value -- marked.
+    expect(screen.getByRole("combobox", { name: "类别" })).toHaveTextContent("SDWAN 路由器")
+    expect(screen.getByRole("combobox", { name: "持有方" })).toHaveTextContent("上海仓库")
+    const firmware = screen.getByRole("textbox", { name: /固件版本/ })
+    expect(firmware).toHaveValue("2.1.3")
+    const firmwareField = firmware.closest("[data-slot=field]") as HTMLElement
+    expect(within(firmwareField).getByText("沿用上一台")).toBeInTheDocument()
+
+    // Changed, and it is this device's own value now.
+    await user.clear(firmware)
+    await user.type(firmware, "2.2.0")
+    expect(within(firmwareField).queryByText("沿用上一台")).not.toBeInTheDocument()
+
+    await user.type(mac, "001A2B3C4D5F")
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+    expect(post).toHaveBeenLastCalledWith(
+      "/assets",
+      expect.objectContaining({
+        attrs: expect.objectContaining({ mac: "001A2B3C4D5F", firmware: "2.2.0" }),
+        note: "",
+      }),
+    )
+    expect(await screen.findByRole("button", { name: "本次已录入 2 台" })).toBeInTheDocument()
+  })
+
+  it("lists what was added as links into new tabs", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />)
+    await fillFirst(user)
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await user.click(await screen.findByRole("button", { name: "本次已录入 1 台" }))
+    const link = await screen.findByRole("link", { name: "112394521950" })
+    expect(link).toHaveAttribute("href", "/assets/a1")
+    expect(link).toHaveAttribute("target", "_blank")
+  })
+
+  it("saves and stays on Ctrl+Enter, and not on a bare Enter", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />)
+    await fillFirst(user)
+    const mac = screen.getByRole("textbox", { name: /基准 MAC/ })
+    mac.focus()
+    await user.keyboard("{Enter}")
+    expect(post).not.toHaveBeenCalled()
+
+    await user.keyboard("{Control>}{Enter}{/Control}")
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole("button", { name: "本次已录入 1 台" })).toBeInTheDocument()
+
+    await user.type(mac, "001A2B3C4D60")
+    fireEvent.keyDown(mac, { key: "Enter", metaKey: true })
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  })
+
+  it("asks before closing only when something was typed for the next one", async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderWithProviders(<NewAssetDialog open onOpenChange={onOpenChange} initialCategoryID="rt" />)
+    await fillFirst(user)
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await screen.findByRole("button", { name: "本次已录入 1 台" })
+
+    await user.type(screen.getByRole("textbox", { name: /基准 MAC/ }), "001A2B3C4D61")
+    await user.click(screen.getByRole("button", { name: "取消" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "这一台还没保存" })
+    expect(confirm).toHaveTextContent("本次已录入的 1 台不受影响")
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+    await user.click(within(confirm).getByRole("button", { name: "关闭" }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("closes straight away when only carried values are there", async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderWithProviders(<NewAssetDialog open onOpenChange={onOpenChange} initialCategoryID="rt" />)
+    await fillFirst(user)
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    await screen.findByRole("button", { name: "本次已录入 1 台" })
+    await user.click(screen.getByRole("button", { name: "取消" }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+  })
+
+  it("keeps the form and the count as they were when a save is refused", async () => {
+    post.mockRejectedValueOnce(
+      new ApiError(409, "unique_conflict", "保存失败", { mac: "这个 MAC 已经在另一台设备上" }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<NewAssetDialog open onOpenChange={vi.fn()} initialCategoryID="rt" />)
+    await fillFirst(user)
+    await user.click(screen.getByRole("button", { name: "保存并录入下一台" }))
+    expect(await screen.findByText("这个 MAC 已经在另一台设备上")).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: /基准 MAC/ })).toHaveValue("001A2B3C4D5E")
+    expect(screen.getByLabelText("备注")).toHaveValue("第一台的划痕")
+    expect(screen.queryByRole("button", { name: /本次已录入/ })).not.toBeInTheDocument()
   })
 })

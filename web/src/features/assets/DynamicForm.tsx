@@ -17,6 +17,12 @@ interface Props {
   values: Record<string, unknown>
   errors?: FieldErrors
   onChange: (key: string, value: unknown) => void
+  /**
+   * Fields whose value was carried over from the device recorded just before
+   * (034 decision 274). Marked, so a value that does not fit this one is
+   * noticed; the caller drops a key once its field is changed.
+   */
+  carried?: ReadonlySet<string>
 }
 
 /**
@@ -26,11 +32,18 @@ interface Props {
  * /categories/:id/schema, which is what lets an administrator add an
  * information item without a frontend change.
  */
-export function DynamicForm({ fields, values, errors, onChange }: Props) {
+export function DynamicForm({ fields, values, errors, onChange, carried }: Props) {
   return (
     <div className="grid gap-5">
       {fields.map((f) => (
-        <FieldRow key={f.key} field={f} value={values[f.key]} error={errors?.[f.key]} onChange={onChange} />
+        <FieldRow
+          key={f.key}
+          field={f}
+          value={values[f.key]}
+          error={errors?.[f.key]}
+          onChange={onChange}
+          carried={carried?.has(f.key) ?? false}
+        />
       ))}
     </div>
   )
@@ -41,11 +54,13 @@ function FieldRow({
   value,
   error,
   onChange,
+  carried,
 }: {
   field: BoundField
   value: unknown
   error?: string
   onChange: (key: string, value: unknown) => void
+  carried: boolean
 }) {
   const id = `field-${field.key}`
   // A computed field keeps its explanation as a description for screen
@@ -64,6 +79,11 @@ function FieldRow({
         </FieldLabel>
         {field.inherited_from && <Badge variant="secondary">{t.common.inherited}</Badge>}
         {field.is_unique && <Badge variant="outline">{t.common.unique}</Badge>}
+        {carried && (
+          <Badge variant="secondary" className="text-neutral-400 font-normal">
+            {t.assets.carried}
+          </Badge>
+        )}
       </div>
 
       <FieldControl id={id} field={field} value={value} invalid={!!error} describedBy={describedBy} onChange={onChange} />

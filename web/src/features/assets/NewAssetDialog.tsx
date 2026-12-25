@@ -20,6 +20,8 @@ import { useStatuses } from "@/features/statuses/useStatuses"
 import { useAuth } from "@/features/auth/useAuth"
 import { usePermissions } from "@/features/auth/usePermissions"
 import { HolderCreateDialog } from "@/features/holders/HolderCreateDialog"
+import { ConfirmDialog } from "@/features/common/ConfirmDialog"
+import { notify } from "@/lib/notify"
 import { DynamicForm } from "@/features/assets/DynamicForm"
 import { effectiveValues, fieldsForModel } from "@/features/assets/modelFields"
 import { ModelPicker } from "@/features/assets/ModelPicker"
@@ -44,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 
@@ -80,6 +83,29 @@ function cloneValues(values: Record<string, unknown>, fields: CategorySchema["fi
 }
 
 /**
+ * What the next device starts with after "save and add another" (034
+ * decisions 273-274): every non-unique value that has one, marked as carried;
+ * unique fields explicitly empty (null also keeps a model default from
+ * filling them); computed fields left to the server.
+ */
+function carryOver(values: Record<string, unknown>, fields: CategorySchema["fields"]) {
+  const next: Record<string, unknown> = {}
+  const carried = new Set<string>()
+  for (const f of fields) {
+    if (f.type === "computed") continue
+    if (f.is_unique) {
+      next[f.key] = null
+      continue
+    }
+    const v = values[f.key]
+    if (v === undefined || v === null || v === "") continue
+    next[f.key] = v
+    carried.add(f.key)
+  }
+  return { values: next, carried }
+}
+
+/**
  * Records one device.
  *
  * A new device is in stock. It was reaching the ledger already checked out
@@ -112,6 +138,16 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
   // one; null when it is not (034 decision 268).
   const [newHolderName, setNewHolderName] = useState<string | null>(null)
   const { deniedReason } = usePermissions()
+  // Continuous entry (034 decisions 272-277). `session` is what this opening
+  // has saved so far; `carried` the fields still holding the last device's
+  // value; `typed` whether the person has entered anything since the last
+  // save -- carried values do not count.
+  const [session, setSession] = useState<{ id: string; display_name: string }[]>([])
+  const [carried, setCarried] = useState<ReadonlySet<string>>(new Set())
+  const [typed, setTyped] = useState(false)
+  const [focusKey, setFocusKey] = useState<string | null>(null)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const touch = () => setTyped(true)
 
   const categories = useQuery({
     queryKey: ["categories"],
@@ -180,7 +216,9 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
     })
   }, [clone, schema.data, modelId, edited])
 
-  const create = useMutation({
+  // The variable is whether to stay for another one; the request is the same
+  // either way, so only onSuccess reads it.
+  const create = useMutation<Asset, Error, boolean>({
     mutationFn: () =>
       api.post<Asset>("/assets", {
         category_id: categoryId,
@@ -192,11 +230,32 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
         attrs: effectiveValues(visibleValues, fields),
         note,
       }),
-    onSuccess: (a) => {
+    onSuccess: (a, next) => {
       invalidateAssets(queryClient)
-      toast.success(t.assets.saved)
-      onOpenChange(false)
-      navigate(`/assets/${a.id}`)
+      if (!next) {
+        toast.success(t.assets.saved)
+        onOpenChange(false)
+        navigate(`/assets/${a.id}`)
+        return
+      }
+      // Stay, for the next device: the context and the non-unique values
+      // carry over, the unique ones and the note start empty, and the cursor
+      // goes where the next device differs.
+      notify.success(t.assets.savedOne(a.display_name))
+      setSession((s) => [...s, { id: a.id, display_name: a.display_name }])
+      const kept = carryOver(visibleValues, fields)
+      setValues(kept.values)
+      setCarried(kept.carried)
+      setEdited(new Set())
+      setNote("")
+      setFieldErrors({})
+      setBanner(null)
+      setTyped(false)
+      setFocusKey(
+        fields.find((f) => f.is_unique && f.type !== "computed")?.key ??
+          fields.find((f) => f.type !== "computed")?.key ??
+          null,
+      )
     },
     onError: (err) => {
       const message = err instanceof ApiError ? err.message : t.common.error
@@ -207,11 +266,87 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
     onSettled: () => { saving.current = false },
   })
 
+  // After a save that stays: once the form is enabled again, put the cursor
+  // on the first field that was cleared and bring it into view.
+  useEffect(() => {
+    if (!focusKey || create.isPending) return
+    const el = document.getElementById(`field-${focusKey}`)
+    el?.focus()
+    el?.scrollIntoView?.({ block: "center" })
+    setFocusKey(null)
+  }, [focusKey, create.isPending])
+
+  const canSave =
+    categoryId !== "" && holder !== "" && effectiveOwner !== "" && !create.isPending &&
+    !!schema.data && !schema.isFetching && !schema.isError
+  const submit = (next: boolean) => {
+    if (saving.current || !canSave) return
+    saving.current = true
+    setFieldErrors({})
+    setBanner(null)
+    create.mutate(next)
+  }
+
+  // Closing mid-session loses only the device being typed, so it asks only
+  // when something has been typed for it (034 decision 277).
+  const requestClose = () => {
+    if (session.length > 0 && typed) setConfirmClose(true)
+    else onOpenChange(false)
+  }
+
   return (
-    <Dialog open onOpenChange={(next) => { if (!saving.current) onOpenChange(next) }}>
-      <DialogContent showCloseButton={!create.isPending} className="max-h-[85vh] gap-4 overflow-y-auto sm:max-w-[560px]">
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (saving.current) return
+        if (next) onOpenChange(true)
+        else requestClose()
+      }}
+    >
+      <DialogContent
+        showCloseButton={!create.isPending}
+        className="max-h-[85vh] gap-4 overflow-y-auto sm:max-w-[560px]"
+        // Ctrl+Enter, or Cmd+Enter on a Mac, saves and stays (decision 275).
+        // A bare Enter does nothing here: in a note it is a new line.
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            submit(true)
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{clone ? t.assets.cloneTitle : t.assets.newAsset}</DialogTitle>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <DialogTitle>{clone ? t.assets.cloneTitle : t.assets.newAsset}</DialogTitle>
+            {/* What this opening has added, each a link into a new tab: the
+                device being typed here is not to be lost by looking. */}
+            {session.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="link" size="sm" className="h-auto p-0 text-[13px]">
+                    {t.assets.sessionCount(session.length)}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-64 p-2">
+                  <p className="text-neutral-500 px-2 pb-1 text-xs">{t.assets.sessionList}</p>
+                  <ul className="grid max-h-60 overflow-y-auto">
+                    {session.map((a) => (
+                      <li key={a.id}>
+                        <a
+                          href={`/assets/${a.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:bg-accent block rounded-sm px-2 py-1 font-mono text-[13px]"
+                        >
+                          {a.display_name}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
         </DialogHeader>
 
         <FieldSet disabled={create.isPending}>
@@ -223,6 +358,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
               id="new-category"
               value={categoryId}
               onChange={(v) => {
+                touch()
                 setCategoryId(v)
                 // The model is cleared, but not because it belongs to the
                 // category -- 026 severed that. A model chosen for one kind of
@@ -236,7 +372,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
 
           <Field>
             <FieldLabel htmlFor="new-status">{t.assets.statusLabel}</FieldLabel>
-            <Select value={status} onValueChange={(v) => setStatus(v as AssetStatus)}>
+            <Select value={status} onValueChange={(v) => { touch(); setStatus(v as AssetStatus) }}>
               <SelectTrigger id="new-status">
                 <SelectValue />
               </SelectTrigger>
@@ -258,7 +394,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
             <SearchSelect
               id="new-holder"
               value={holder}
-              onChange={(value) => { defaulted.current.holder = true; setHolder(value) }}
+              onChange={(value) => { touch(); defaulted.current.holder = true; setHolder(value) }}
               placeholder={t.common.select}
               // A holder that does not exist yet is made from here, without
               // leaving the half-filled form (034 decisions 267-270). Not an
@@ -291,7 +427,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
               <SearchSelect
                 id="new-owner"
                 value={ownerId}
-                onChange={(value) => { defaulted.current.owner = true; setOwnerId(value) }}
+                onChange={(value) => { touch(); defaulted.current.owner = true; setOwnerId(value) }}
                 placeholder={t.common.select}
                 options={accounts.map((u) => ({ value: u.id, label: u.name }))}
               />
@@ -307,7 +443,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
               rows={2}
               value={note}
               placeholder={t.assets.notePlaceholder}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => { touch(); setNote(e.target.value) }}
             />
           </Field>
         </FieldGroup>
@@ -320,6 +456,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
                 value={modelId}
                 values={visibleValues}
                 onChange={(id, patch) => {
+                  touch()
                   setModelId(id)
                   // The patch was computed against the previous schema. In a
                   // clone, leave defaults to the server; the target schema will
@@ -332,7 +469,16 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
                   fields={fields}
                   values={visibleValues}
                   errors={fieldErrors}
+                  carried={carried}
                   onChange={(k, v) => {
+                    touch()
+                    // Changed, so no longer the last device's value.
+                    setCarried((current) => {
+                      if (!current.has(k)) return current
+                      const next = new Set(current)
+                      next.delete(k)
+                      return next
+                    })
                     setEdited((current) => new Set(current).add(k))
                     setValues((cur) => ({ ...cur, [k]: v }))
                   }}
@@ -355,18 +501,21 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
           <DialogClose asChild>
             <Button variant="ghost" disabled={create.isPending}>{t.common.cancel}</Button>
           </DialogClose>
+          {/* Beside save, chosen each time (decision 272): save still closes
+              and opens the device, as it always has. */}
           <Button
-            onClick={() => {
-              if (saving.current) return
-              saving.current = true
-              setFieldErrors({})
-              setBanner(null)
-              create.mutate()
-            }}
-            disabled={categoryId === "" || holder === "" || effectiveOwner === "" || create.isPending || !schema.data || schema.isFetching || schema.isError}
+            variant="secondary"
+            onClick={() => submit(true)}
+            disabled={!canSave}
+            title={t.assets.saveAndNextShortcut}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
           >
-            {create.isPending && <Spinner aria-hidden />}
-            {create.isPending ? t.assets.saving : t.assets.save}
+            {create.isPending && create.variables === true && <Spinner aria-hidden />}
+            {t.assets.saveAndNext}
+          </Button>
+          <Button onClick={() => submit(false)} disabled={!canSave}>
+            {create.isPending && create.variables === false && <Spinner aria-hidden />}
+            {create.isPending && create.variables === false ? t.assets.saving : t.assets.save}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -375,6 +524,21 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
           Selected once made, and in the cache before the refetch lands, so
           the picker names it at once rather than reading "select" for a
           moment. */}
+      {confirmClose && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setConfirmClose(false)}
+          title={t.assets.discardTitle}
+          description={t.assets.discardHint(session.length)}
+          confirmLabel={t.assets.discardConfirm}
+          tone="danger"
+          onConfirm={() => {
+            setConfirmClose(false)
+            onOpenChange(false)
+          }}
+        />
+      )}
+
       {newHolderName !== null && (
         <HolderCreateDialog
           holders={entities}
@@ -383,6 +547,7 @@ function NewAssetForm({ onOpenChange, initialCategoryID, clone }: Omit<Props, "o
           onCreated={(h) => {
             queryClient.setQueryData<HolderEntity[]>(["holders"], (old) => [...(old ?? []), h])
             defaulted.current.holder = true
+            touch()
             setHolder(ENTITY_PREFIX + h.id)
           }}
         />
