@@ -1,7 +1,7 @@
 <!-- SPECKIT START -->
-当前计划：`specs/033-frontend-refine/spec.md`（前端精修，决策 250–266），基线是 `032-backend-correctness`
-（`specs/032-backend-correctness/spec.md`，它的基线又是 v0.18.0 / 031 分支，不是 `main` —— 见其决策 233）。
-032 与 033 一起发布，版本号发布时再定（033 决策 250）
+当前计划：`specs/034-inline-holder-create/spec.md`（录入时新建持有方、连续录入，决策 267–280），
+基线是 `main` @ v0.19.0，发布为 v0.20.0（`docs/releases/v0.20.0.md`）。
+上一轮是 032（后端正确性，决策 233–249）与 033（前端精修，决策 250–266），一起发布为 v0.19.0
 <!-- SPECKIT END -->
 
 必读：`.specify/memory/constitution.md`（五项原则、七条合并门禁）与当前 spec。
